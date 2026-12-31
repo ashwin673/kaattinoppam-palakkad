@@ -27,23 +27,23 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(LUT_PRESETS.golden.fogColor, LUT_PRESETS.golden.fogDensity);
+scene.fog = new THREE.FogExp2(LUT_PRESETS.dusk.fogColor, LUT_PRESETS.dusk.fogDensity);
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 1100);
-camera.position.set(58, 14, 42);
+const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.2, 1100);
+camera.position.set(37.5, 4.2, 29);
 
 // Sky Dome + PMREM Reflections Environment Map
 const skyMat = createSkyDomeMaterial();
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(620, 32, 20), skyMat);
 scene.add(skyDome);
-let currentEnvTex = createSkyEnvironment(renderer, 'golden');
+let currentEnvTex = createSkyEnvironment(renderer, 'dusk');
 scene.environment = currentEnvTex;
 
-// Cinematic Sun & Tropical Fill Lights
-const hemiLight = new THREE.HemisphereLight('#ffdcb0', '#2b4730', 0.72);
+// Blue-Hour Kerala Twilight Ambient & Subtle Moonlight Directional Key
+const hemiLight = new THREE.HemisphereLight('#5c78a8', '#2a241f', 0.78);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight('#ffe4b5', 2.35);
+const sunLight = new THREE.DirectionalLight('#9eb8e2', 0.62);
 sunLight.position.set(-140, 62, -165);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
@@ -54,18 +54,18 @@ sunLight.shadow.camera.left = -sBound;
 sunLight.shadow.camera.right = sBound;
 sunLight.shadow.camera.top = sBound;
 sunLight.shadow.camera.bottom = -sBound;
-sunLight.shadow.bias = -0.0006;
+sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
-// EffectComposer: Scene -> Emissive UnrealBloomPass -> Custom ACES ColorGradingPass
+// EffectComposer: Scene -> Restrained Photographic UnrealBloomPass -> Custom ACES ColorGradingPass
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.68, // strength
-  0.48, // radius
-  0.92  // threshold (only bright emissive lights, signs, headlights, lamps bloom!)
+  0.34, // crisp restrained strength
+  0.35, // tight photographic halo radius
+  0.88  // threshold: only lights & glowing signs bloom!
 );
 composer.addPass(bloomPass);
 
@@ -80,8 +80,8 @@ const world = buildPalakkadWorld(scene, pbr);
 const { vehicles, policeUnits, npcs } = spawnWorldEntities(scene);
 
 const playerMesh = createPlayerMesh();
-playerMesh.position.set(49, 0.08, 16);
-playerMesh.rotation.y = Math.PI * 0.65;
+playerMesh.position.set(45.6, 0.08, 18);
+playerMesh.rotation.y = Math.PI;
 scene.add(playerMesh);
 
 const audio = new PalakkadAudio();
@@ -90,17 +90,17 @@ const audio = new PalakkadAudio();
 // 3. GAME STATE & GRAPHICS OPTIONS
 // =============================================================================
 const gfx = {
-  lut: 'golden',
+  lut: 'dusk',
   bloom: true,
   volumetrics: true,
   reflections: true,
   grading: true,
   instancing: true,
   rain: true,
-  bloomStrength: 0.68,
+  bloomStrength: 0.34,
   volumetricIntensity: 0.9,
-  exposure: 1.08,
-  saturation: 1.18
+  exposure: 1.16,
+  saturation: 1.10
 };
 
 const state = {
@@ -111,7 +111,7 @@ const state = {
   wanted: 0,
   txCount: 0,
   vehicle: null,
-  heading: Math.PI * 0.72,
+  heading: Math.PI, // facing North straight down the glowing Palakkad avenue!
   footSpeed: 0,
   camMode: 0, // 0 = chase, 1 = wide cinematic
   chapterIdx: 0,
@@ -122,7 +122,7 @@ const state = {
 };
 
 function applyLUT(lutKey) {
-  const p = LUT_PRESETS[lutKey] || LUT_PRESETS.golden;
+  const p = LUT_PRESETS[lutKey] || LUT_PRESETS.dusk;
   gfx.lut = lutKey;
   gfx.exposure = p.exposure;
   gfx.saturation = p.saturation;
@@ -132,12 +132,14 @@ function applyLUT(lutKey) {
   skyMat.uniforms.uHorizonColor.value.set(p.skyHorizon);
   skyMat.uniforms.uSunColor.value.set(p.sunColor);
   skyMat.uniforms.uSunDir.value.set(...p.sunDir).normalize();
+  skyMat.uniforms.uSunStrength.value = p.sunStrength ?? 0.2;
   skyMat.uniforms.uStars.value = p.stars;
 
   scene.fog.color.set(p.fogColor);
   scene.fog.density = p.fogDensity;
 
   hemiLight.intensity = p.ambient;
+  hemiLight.color.set(lutKey === 'golden' ? '#ffdcb0' : lutKey === 'monsoon' ? '#8ea6bd' : '#5c78a8');
   sunLight.intensity = p.sunIntensity;
   sunLight.color.set(p.sunColor);
   sunLight.position.set(p.sunDir[0] * 220, p.sunDir[1] * 220, p.sunDir[2] * 220);
@@ -431,11 +433,11 @@ function animate(now) {
   skyMat.uniforms.uTime.value = elapsed;
   world.update(elapsed, dt, gfx);
 
-  // Title screen cinematic sweeping orbit across Palakkad Fort, Chayakkada, Palms & Gap rays!
+  // Title screen: cinematic low eye-level shot straight down the glowing Palakkad avenue (matching reference!)
   if (!state.started) {
-    const ang = elapsed * 0.12 + 0.55;
-    camera.position.set(42 + Math.cos(ang) * 32, 14 + Math.sin(elapsed * 0.25) * 2.5, 18 + Math.sin(ang) * 26);
-    camera.lookAt(8, 5, -6);
+    const sway = Math.sin(elapsed * 0.22) * 1.4;
+    camera.position.set(38.2 + sway, 3.8 + Math.sin(elapsed * 0.18) * 0.25, 29.5);
+    camera.lookAt(43.2 + sway * 0.3, 4.9, -12);
     composer.render();
     return;
   }
@@ -604,7 +606,7 @@ function animate(now) {
   renderer.info.reset();
   composer.render();
 
-  const lutTimes = { golden: '17:45', monsoon: '18:30', festival: '21:15', neutral: '12:15' };
+  const lutTimes = { dusk: '19:15', golden: '17:40', monsoon: '18:25', festival: '21:15' };
   ui.updateHUD({
     started: state.started,
     hp: state.hp,
@@ -619,7 +621,7 @@ function animate(now) {
     prompt,
     policeUnits,
     lutLabel: LUT_PRESETS[gfx.lut].labelMl,
-    timeLabel: lutTimes[gfx.lut] || '17:45',
+    timeLabel: lutTimes[gfx.lut] || '19:15',
     fps: state.fps,
     instances: world.totalInstances,
     drawCalls: renderer.info.render.calls
@@ -636,5 +638,5 @@ window.addEventListener('resize', () => {
   bloomPass.setSize(w, h);
 });
 
-applyLUT('golden');
+applyLUT('dusk');
 requestAnimationFrame(animate);

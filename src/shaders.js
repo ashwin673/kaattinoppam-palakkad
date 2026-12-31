@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 
-// 1. Custom Sky Dome Shader (Palakkad Golden Hour / Monsoon Dusk / Festival Night)
+// 1. Atmospheric Sky Dome (Smooth Kerala Blue-Hour Evening default, subtle twilight stars & Western Ghats haze)
 export function createSkyDomeMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uTopColor: { value: new THREE.Color('#1a3860') },
-      uMidColor: { value: new THREE.Color('#d97a45') },
-      uHorizonColor: { value: new THREE.Color('#ffd38d') },
-      uSunDir: { value: new THREE.Vector3(-0.62, 0.24, -0.74).normalize() },
-      uSunColor: { value: new THREE.Color('#fff2cf') },
+      uTopColor: { value: new THREE.Color('#0f182d') },
+      uMidColor: { value: new THREE.Color('#19253f') },
+      uHorizonColor: { value: new THREE.Color('#2b364d') },
+      uSunDir: { value: new THREE.Vector3(-0.62, 0.14, -0.76).normalize() },
+      uSunColor: { value: new THREE.Color('#ffe0ad') },
+      uSunStrength: { value: 0.25 },
       uTime: { value: 0 },
-      uStars: { value: 0 }
+      uStars: { value: 0.65 }
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldDir;
@@ -28,6 +29,7 @@ export function createSkyDomeMaterial() {
       uniform vec3 uHorizonColor;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
+      uniform float uSunStrength;
       uniform float uTime;
       uniform float uStars;
       varying vec3 vWorldDir;
@@ -36,43 +38,23 @@ export function createSkyDomeMaterial() {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
       }
 
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        float a = hash(i);
-        float b = hash(i + vec2(1.0, 0.0));
-        float c = hash(i + vec2(0.0, 1.0));
-        float d = hash(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-      }
-
       void main() {
         vec3 d = normalize(vWorldDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
-        col = mix(col, uTopColor, smoothstep(0.22, 0.85, h));
+        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.26, h));
+        col = mix(col, uTopColor, smoothstep(0.20, 0.85, h));
 
-        // Subtle sweeping Western Ghats clouds
-        if (d.y > 0.02) {
-          vec2 cuv = d.xz / (d.y + 0.16) * 1.45 + vec2(uTime * 0.014, uTime * 0.004);
-          float cl = noise(cuv) * 0.6 + noise(cuv * 2.2) * 0.4;
-          float cloudMask = smoothstep(0.46, 0.78, cl) * smoothstep(0.02, 0.2, d.y);
-          vec3 cloudCol = mix(uMidColor * 1.15, uSunColor, max(dot(d, uSunDir), 0.0));
-          col = mix(col, cloudCol, cloudMask * 0.42);
-        }
-
-        // Solar disc & Mie scattering halo
+        // Soft solar / moon glow near horizon
         float sunAmt = max(dot(d, uSunDir), 0.0);
-        col += uSunColor * pow(sunAmt, 10.0) * 0.48;
-        col += uSunColor * pow(sunAmt, 180.0) * 1.65;
+        col += uSunColor * pow(sunAmt, 9.0) * 0.28 * uSunStrength;
+        col += uSunColor * pow(sunAmt, 140.0) * 0.85 * uSunStrength;
 
-        // Night stars for Kalpathy Festival Night preset
-        if (uStars > 0.01 && d.y > 0.08) {
-          vec2 st = floor(d.xz / (d.y + 0.05) * 140.0);
+        // Crisp subtle evening stars (like Kerala blue-hour sky!)
+        if (uStars > 0.01 && d.y > 0.1) {
+          vec2 st = floor(d.xz / (d.y + 0.08) * 165.0);
           float r = hash(st);
-          float twinkle = 0.65 + 0.35 * sin(uTime * 3.0 + r * 40.0);
-          col += vec3(1.0, 0.94, 0.84) * step(0.9965, r) * uStars * twinkle * smoothstep(0.08, 0.45, d.y);
+          float tw = 0.72 + 0.28 * sin(uTime * 2.2 + r * 35.0);
+          col += vec3(0.95, 0.96, 1.0) * step(0.9972, r) * uStars * tw * smoothstep(0.1, 0.42, d.y);
         }
 
         gl_FragColor = vec4(col, 1.0);
@@ -81,17 +63,17 @@ export function createSkyDomeMaterial() {
   });
 }
 
-// 2. Reflective Fresnel Water Shader (Palakkad Fort Moat & Malampuzha Reservoir)
+// 2. Reflective Fresnel Water Shader (Fort Moat & Malampuzha Reservoir)
 export function createReflectiveWaterMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true,
     uniforms: {
       uTime: { value: 0 },
-      uSunDir: { value: new THREE.Vector3(-0.62, 0.24, -0.74).normalize() },
+      uSunDir: { value: new THREE.Vector3(-0.62, 0.18, -0.76).normalize() },
       uSunColor: { value: new THREE.Color('#ffdca0') },
-      uSkyColor: { value: new THREE.Color('#d98856') },
-      uDeepColor: { value: new THREE.Color('#0c383b') },
-      uShallowColor: { value: new THREE.Color('#1d6f6a') },
+      uSkyColor: { value: new THREE.Color('#2c3c5a') },
+      uDeepColor: { value: new THREE.Color('#091b24') },
+      uShallowColor: { value: new THREE.Color('#133b42') },
       uReflectivity: { value: 1.0 }
     },
     vertexShader: /* glsl */ `
@@ -100,9 +82,8 @@ export function createReflectiveWaterMaterial() {
       varying vec2 vUv;
       void main() {
         vUv = uv;
-        vec3 p = position;
-        vec4 wp = modelMatrix * vec4(p, 1.0);
-        wp.y += sin(wp.x * 0.22 + uTime * 1.4) * 0.04 + cos(wp.z * 0.26 + uTime * 1.1) * 0.035;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        wp.y += sin(wp.x * 0.24 + uTime * 1.3) * 0.03 + cos(wp.z * 0.28 + uTime * 1.0) * 0.025;
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
@@ -120,38 +101,24 @@ export function createReflectiveWaterMaterial() {
 
       void main() {
         vec2 p = vWorldPos.xz;
-        float n1 = sin(p.x * 0.65 + uTime * 1.7) * cos(p.y * 0.55 - uTime * 1.3);
-        float n2 = sin(p.x * 1.45 - p.y * 1.1 + uTime * 2.2) * 0.5;
-        vec3 normal = normalize(vec3((n1 + n2) * 0.09, 1.0, (n1 - n2) * 0.09));
-
+        float n1 = sin(p.x * 0.72 + uTime * 1.6) * cos(p.y * 0.62 - uTime * 1.2);
+        float n2 = sin(p.x * 1.5 - p.y * 1.2 + uTime * 2.0) * 0.45;
+        vec3 normal = normalize(vec3((n1 + n2) * 0.07, 1.0, (n1 - n2) * 0.07));
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.0);
-        fresnel = clamp(0.16 + fresnel * 0.84, 0.0, 1.0) * uReflectivity;
-
-        // Water base gradient + subtle caustic shimmer
-        float caustic = smoothstep(0.35, 0.95, 0.5 + 0.5 * (n1 + n2));
-        vec3 waterCol = mix(uDeepColor, uShallowColor, caustic * 0.55);
-
-        // Sky reflection tint + sun specular glint
-        vec3 refl = mix(waterCol, uSkyColor * 1.05, fresnel);
+        float fresnel = clamp(0.18 + pow(1.0 - max(dot(viewDir, normal), 0.0), 3.0) * 0.82, 0.0, 1.0) * uReflectivity;
+        vec3 waterCol = mix(uDeepColor, uShallowColor, smoothstep(0.3, 0.9, 0.5 + 0.5 * (n1 + n2)) * 0.55);
+        vec3 refl = mix(waterCol, uSkyColor * 1.12, fresnel);
         vec3 halfV = normalize(uSunDir + viewDir);
-        float spec = pow(max(dot(normal, halfV), 0.0), 110.0);
-        float broadSpec = pow(max(dot(normal, halfV), 0.0), 16.0);
-        vec3 col = refl + uSunColor * (spec * 2.1 + broadSpec * 0.25) * uReflectivity;
-
-        // Soft foam hint near plane edges
-        float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-        float foam = (1.0 - smoothstep(0.0, 0.055, edgeDist)) * (0.45 + 0.55 * n1);
-        col = mix(col, vec3(0.95, 0.94, 0.9), clamp(foam * 0.55, 0.0, 0.65));
-
-        gl_FragColor = vec4(col, 0.88);
+        float spec = pow(max(dot(normal, halfV), 0.0), 120.0);
+        vec3 col = refl + uSunColor * spec * 1.6 * uReflectivity;
+        gl_FragColor = vec4(col, 0.9);
       }
     `
   });
 }
 
-// 3. Volumetric God-Ray Shaft Shader (pouring through the Palakkad Gap)
-export function createVolumetricShaftMaterial(colorHex = '#ffd28e') {
+// 3. Soft Subtle Volumetric Streetlamp / God-Ray Cone Shader (refined & realistic!)
+export function createVolumetricShaftMaterial(colorHex = '#ffdfb0', baseAlpha = 0.055) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -160,6 +127,7 @@ export function createVolumetricShaftMaterial(colorHex = '#ffd28e') {
     uniforms: {
       uColor: { value: new THREE.Color(colorHex) },
       uIntensity: { value: 0.9 },
+      uBaseAlpha: { value: baseAlpha },
       uTime: { value: 0 },
       uPhase: { value: 0 }
     },
@@ -178,38 +146,35 @@ export function createVolumetricShaftMaterial(colorHex = '#ffd28e') {
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       uniform float uIntensity;
-      uniform float uTime;
-      uniform float uPhase;
+      uniform float uBaseAlpha;
       varying vec2 vUv;
       varying vec3 vNormal;
       varying vec3 vViewDir;
 
       void main() {
-        float verticalFade = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
-        float edgeSoft = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.35);
-        float pulse = 0.8 + 0.2 * sin(uTime * 0.6 + uPhase);
-        float dust = 0.86 + 0.14 * sin(vUv.y * 28.0 - uTime * 1.4 + uPhase);
-        float alpha = verticalFade * edgeSoft * pulse * dust * 0.14 * uIntensity;
-        gl_FragColor = vec4(uColor * alpha * 1.6, alpha);
+        float vFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.08, vUv.y);
+        float edge = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.75);
+        float alpha = vFade * edge * uBaseAlpha * uIntensity;
+        gl_FragColor = vec4(uColor * alpha * 1.4, alpha);
       }
     `
   });
 }
 
-// 4. Custom ACES Filmic + Lift/Gamma/Gain Color Grading Post-Processing Shader
+// 4. Crisp Photographic ACES Filmic + Color Grading Shader
 export const ColorGradingShader = {
   uniforms: {
     tDiffuse: { value: null },
     uEnabled: { value: 1.0 },
-    uExposure: { value: 1.08 },
-    uSaturation: { value: 1.18 },
+    uExposure: { value: 1.12 },
+    uSaturation: { value: 1.10 },
     uContrast: { value: 1.06 },
-    uTemperature: { value: 0.08 }, // +warm golden, -cool monsoon
-    uTint: { value: 0.02 },
-    uLift: { value: new THREE.Vector3(0.015, 0.005, 0.02) },
-    uGain: { value: new THREE.Vector3(1.06, 1.0, 0.92) },
-    uVignette: { value: 0.34 },
-    uChromatic: { value: 0.0016 }
+    uTemperature: { value: -0.02 },
+    uTint: { value: 0.0 },
+    uLift: { value: new THREE.Vector3(0.008, 0.010, 0.024) },
+    uGain: { value: new THREE.Vector3(1.04, 1.01, 0.98) },
+    uVignette: { value: 0.24 },
+    uChromatic: { value: 0.0007 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -233,149 +198,146 @@ export const ColorGradingShader = {
     varying vec2 vUv;
 
     vec3 acesFilm(vec3 x) {
-      const float a = 2.51;
-      const float b = 0.03;
-      const float c = 2.43;
-      const float d = 0.59;
-      const float e = 0.14;
-      return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
     }
 
     void main() {
-      vec2 centered = vUv - 0.5;
-      float dist = length(centered);
-
+      vec2 c = vUv - 0.5;
+      float d = length(c);
       vec3 col;
       if (uEnabled > 0.5) {
-        vec2 offset = centered * dist * uChromatic * 2.0;
-        float r = texture2D(tDiffuse, vUv + offset).r;
-        float g = texture2D(tDiffuse, vUv).g;
-        float b = texture2D(tDiffuse, vUv - offset).b;
-        col = vec3(r, g, b);
-
-        // Exposure + ACES Filmic tone mapping
+        vec2 off = c * d * uChromatic * 2.0;
+        col = vec3(
+          texture2D(tDiffuse, vUv + off).r,
+          texture2D(tDiffuse, vUv).g,
+          texture2D(tDiffuse, vUv - off).b
+        );
         col = acesFilm(col * uExposure);
-
-        // Lift / Gamma / Gain grading
         col = max(col + uLift * (1.0 - col), 0.0);
         col *= uGain;
-
-        // Temperature & Tint balance
-        col.r += uTemperature * 0.11;
-        col.b -= uTemperature * 0.11;
-        col.g += uTint * 0.05;
-
-        // Contrast around mid-gray
+        col.r += uTemperature * 0.09;
+        col.b -= uTemperature * 0.09;
+        col.g += uTint * 0.04;
         col = (col - 0.5) * uContrast + 0.5;
-
-        // Saturation / Vibrance
         float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
         col = mix(vec3(lum), col, uSaturation);
-
-        // Cinematic Vignette
-        float vig = 1.0 - smoothstep(0.36, 0.92, dist) * uVignette;
-        col *= vig;
+        col *= 1.0 - smoothstep(0.42, 0.96, d) * uVignette;
       } else {
         col = texture2D(tDiffuse, vUv).rgb;
       }
-
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
   `
 };
 
-// Curated Palakkad LUT Presets
+// Curated Palakkad LUT Presets — DEFAULT is 'dusk' matching the crisp Kerala blue-hour reference!
 export const LUT_PRESETS = {
+  dusk: {
+    labelMl: 'കേരള സന്ധ്യ',
+    timeLabel: '19:15',
+    skyTop: '#0d1629',
+    skyMid: '#18243e',
+    skyHorizon: '#2a354b',
+    sunColor: '#9eb8e2',
+    sunDir: [-0.58, 0.24, -0.78],
+    sunStrength: 0.16,
+    fogColor: '#1f293b',
+    fogDensity: 0.0026,
+    stars: 0.72,
+    ambient: 0.78,
+    sunIntensity: 0.62,
+    exposure: 1.16,
+    saturation: 1.10,
+    contrast: 1.06,
+    temperature: -0.02,
+    tint: 0.0,
+    lift: [0.006, 0.009, 0.022],
+    gain: [1.05, 1.01, 0.98],
+    shaftColor: '#ffe0ad',
+    shaftAlpha: 0.05,
+    poolOpacity: 0.58,
+    waterDeep: '#091b24',
+    waterShallow: '#133b42'
+  },
   golden: {
     labelMl: 'പൊൻവെയിൽ',
-    skyTop: '#1a3860',
-    skyMid: '#d97a45',
-    skyHorizon: '#ffd38d',
-    sunColor: '#ffe9be',
-    sunDir: [-0.62, 0.25, -0.74],
-    fogColor: '#d9a476',
-    fogDensity: 0.0029,
-    stars: 0.0,
-    ambient: 0.72,
-    sunIntensity: 2.35,
-    exposure: 1.08,
-    saturation: 1.18,
-    contrast: 1.06,
-    temperature: 0.09,
-    tint: 0.015,
-    lift: [0.018, 0.006, 0.012],
-    gain: [1.08, 1.01, 0.90],
-    shaftColor: '#ffd28e',
-    waterDeep: '#0c383b',
-    waterShallow: '#21756f'
-  },
-  monsoon: {
-    labelMl: 'ഇടവപ്പാതി',
-    skyTop: '#132132',
-    skyMid: '#3a546d',
-    skyHorizon: '#8ca5b8',
-    sunColor: '#bfd4e8',
-    sunDir: [-0.45, 0.34, -0.82],
-    fogColor: '#667f94',
-    fogDensity: 0.0044,
-    stars: 0.0,
-    ambient: 0.64,
-    sunIntensity: 1.35,
-    exposure: 1.06,
-    saturation: 1.05,
-    contrast: 1.1,
-    temperature: -0.14,
-    tint: 0.03,
-    lift: [0.005, 0.015, 0.032],
-    gain: [0.92, 1.02, 1.1],
-    shaftColor: '#a8cbe8',
-    waterDeep: '#0d222e',
-    waterShallow: '#235261'
-  },
-  festival: {
-    labelMl: 'കൽപ്പാത്തി രാവ്',
-    skyTop: '#060a18',
-    skyMid: '#181b3a',
-    skyHorizon: '#6f422b',
-    sunColor: '#ffad5e',
-    sunDir: [-0.55, 0.12, -0.82],
-    fogColor: '#1b1826',
-    fogDensity: 0.0038,
-    stars: 1.0,
-    ambient: 0.44,
-    sunIntensity: 0.72,
-    exposure: 1.24,
-    saturation: 1.26,
-    contrast: 1.12,
-    temperature: 0.06,
-    tint: 0.02,
-    lift: [0.015, 0.01, 0.03],
-    gain: [1.1, 0.98, 1.04],
-    shaftColor: '#ffaa55',
-    waterDeep: '#071422',
-    waterShallow: '#1b3d4a'
-  },
-  neutral: {
-    labelMl: 'ACES സാധാരണ',
-    skyTop: '#2f65a6',
-    skyMid: '#7cb0d8',
-    skyHorizon: '#dce9f2',
-    sunColor: '#fffaf0',
-    sunDir: [-0.4, 0.55, -0.72],
-    fogColor: '#b9cbd9',
+    timeLabel: '17:40',
+    skyTop: '#1b3a66',
+    skyMid: '#c47448',
+    skyHorizon: '#f2c484',
+    sunColor: '#ffe6b8',
+    sunDir: [-0.62, 0.22, -0.74],
+    sunStrength: 1.0,
+    fogColor: '#bd926c',
     fogDensity: 0.0022,
     stars: 0.0,
     ambient: 0.85,
-    sunIntensity: 2.2,
-    exposure: 1.0,
-    saturation: 1.0,
-    contrast: 1.0,
-    temperature: 0.0,
-    tint: 0.0,
-    lift: [0.0, 0.0, 0.0],
-    gain: [1.0, 1.0, 1.0],
-    shaftColor: '#fff2cf',
-    waterDeep: '#0d4152',
-    waterShallow: '#218391'
+    sunIntensity: 2.15,
+    exposure: 1.05,
+    saturation: 1.14,
+    contrast: 1.04,
+    temperature: 0.08,
+    tint: 0.01,
+    lift: [0.012, 0.005, 0.008],
+    gain: [1.06, 1.01, 0.92],
+    shaftColor: '#ffd28e',
+    shaftAlpha: 0.09,
+    poolOpacity: 0.22,
+    waterDeep: '#0e363a',
+    waterShallow: '#216e6a'
+  },
+  monsoon: {
+    labelMl: 'ഇടവപ്പാതി',
+    timeLabel: '18:25',
+    skyTop: '#121f30',
+    skyMid: '#34495e',
+    skyHorizon: '#708498',
+    sunColor: '#b8d0e8',
+    sunDir: [-0.45, 0.34, -0.82],
+    sunStrength: 0.25,
+    fogColor: '#485b6e',
+    fogDensity: 0.0038,
+    stars: 0.0,
+    ambient: 0.72,
+    sunIntensity: 0.95,
+    exposure: 1.12,
+    saturation: 1.02,
+    contrast: 1.08,
+    temperature: -0.10,
+    tint: 0.02,
+    lift: [0.005, 0.012, 0.026],
+    gain: [0.94, 1.01, 1.08],
+    shaftColor: '#a8cbe8',
+    shaftAlpha: 0.06,
+    poolOpacity: 0.48,
+    waterDeep: '#0c212c',
+    waterShallow: '#204c5a'
+  },
+  festival: {
+    labelMl: 'കൽപ്പാത്തി രാവ്',
+    timeLabel: '21:15',
+    skyTop: '#050814',
+    skyMid: '#121630',
+    skyHorizon: '#2a2234',
+    sunColor: '#ffba72',
+    sunDir: [-0.55, 0.14, -0.82],
+    sunStrength: 0.18,
+    fogColor: '#131622',
+    fogDensity: 0.0032,
+    stars: 1.0,
+    ambient: 0.56,
+    sunIntensity: 0.45,
+    exposure: 1.24,
+    saturation: 1.2,
+    contrast: 1.1,
+    temperature: 0.05,
+    tint: 0.01,
+    lift: [0.01, 0.008, 0.022],
+    gain: [1.08, 0.98, 1.02],
+    shaftColor: '#ffaa55',
+    shaftAlpha: 0.065,
+    poolOpacity: 0.68,
+    waterDeep: '#06111e',
+    waterShallow: '#163542'
   }
 };
