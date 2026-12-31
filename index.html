@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>കാറ്റിനൊപ്പം • Kaattinoppam — Palakkad Chronicles</title>
+  <meta name="description" content="An open-world 3D GTA-style browser game set in Palakkad, Kerala featuring instancing, procedural PBR textures, reflections, emissive bloom, volumetric god-rays, color grading, Malayalam signage, and PalPay UPI." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Malayalam:wght@400;600;700;800&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Atmospheric vignette / damage / soundbox overlay -->
+    <div id="damage-flash"></div>
+
+    <!-- Title / Landing Overlay -->
+    <section id="title-screen" class="overlay-screen">
+      <div class="title-backdrop"></div>
+      <div class="title-content">
+        <div class="title-eyebrow">പാലക്കാട് ക്രോണിക്കിൾസ് • PALAKKAD, KERALA</div>
+        <h1 class="title-main">
+          <span class="ml-title">കാറ്റിനൊപ്പം</span>
+          <span class="en-title">KAATTINOPPAM</span>
+        </h1>
+        <p class="title-tagline" data-i18n="tagline">
+          കൽപ്പാത്തിയുടെ വെളിച്ചം തിരിച്ചുപിടിക്കുക — Drive through Palakkad Fort, Kalpathy &amp; Malampuzha, scan PalPay UPI QR codes, outrun the Gap wind, and save the festival.
+        </p>
+
+        <div class="title-actions">
+          <button id="btn-play" class="btn-primary">
+            <span class="btn-ml">കളി തുടങ്ങാം</span>
+            <span class="btn-en">PLAY NOW</span>
+          </button>
+          <button id="btn-story-preview" class="btn-secondary">
+            <span>കഥ • Storyline</span>
+          </button>
+          <button id="btn-lang-title" class="btn-ghost">
+            <span id="lang-title-label">ML + EN</span>
+          </button>
+        </div>
+
+        <div id="story-preview-box" class="story-preview hidden">
+          <h3 class="story-preview-heading">കൽപ്പാത്തിയുടെ വെളിച്ചം — The Light of Kalpathy</h3>
+          <p>
+            Return home as <strong>Arjun (അർജുൻ)</strong>, a sound engineer visiting Palakkad for the annual <strong>Kalpathy Ratholsavam</strong>.
+            The night the Palakkad Gap winds surge, the temple's sacred <strong>Brass Lamp &amp; Festival QR Ledger</strong> vanishes—and fixer
+            <strong>Varghese "Churam"</strong> frames your uncle <strong>Ravi Chettan</strong>, the veteran auto driver.
+            Follow fake UPI mule trails from the Fort-side Chayakkada to Olavakkode Market, intercept a decoy Aanavandi bus, escape corrupt patrol jeeps across Malampuzha Dam, and crowdfund the festival back to life!
+          </p>
+        </div>
+
+        <div class="tech-pills">
+          <span>Instancing</span>
+          <span>PBR Maps</span>
+          <span>Reflections</span>
+          <span>Emissive Bloom</span>
+          <span>Volumetric Light</span>
+          <span>Color Grading</span>
+          <span>PalPay UPI</span>
+          <span>മലയാളം</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Active HUD -->
+    <div id="hud" class="hud hidden">
+      <!-- Top Left: District + Minimap + Health/Boost -->
+      <div class="hud-top-left">
+        <div class="minimap-shell">
+          <canvas id="minimap-canvas" width="168" height="168"></canvas>
+          <div id="minimap-compass">N</div>
+          <div class="minimap-label">
+            <span id="hud-district-ml" class="ml-sm">പാലക്കാട് കോട്ട</span>
+            <span id="hud-district-en" class="en-sm">Palakkad Fort</span>
+          </div>
+        </div>
+        <div class="vitals-stack">
+          <div class="vital-bar">
+            <span class="vital-icon">♥</span>
+            <div class="vital-track"><div id="hp-fill" class="vital-fill hp"></div></div>
+            <span id="hp-val" class="mono-num">100</span>
+          </div>
+          <div class="vital-bar">
+            <span class="vital-icon">⚡</span>
+            <div class="vital-track"><div id="nitro-fill" class="vital-fill nitro"></div></div>
+            <span id="nitro-val" class="mono-num">100</span>
+          </div>
+          <div class="vital-bar hidden" id="vehicle-hp-row">
+            <span class="vital-icon">🔧</span>
+            <div class="vital-track"><div id="veh-fill" class="vital-fill veh"></div></div>
+            <span id="veh-val" class="mono-num">100</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Center: Objective Ribbon -->
+      <div class="hud-top-center">
+        <div id="mission-banner" class="mission-banner">
+          <div class="mission-chapter-row">
+            <span id="mission-chapter" class="mission-chapter">CHAPTER 1 • അധ്യായം 1</span>
+            <span id="mission-dist" class="mission-dist mono-num">0m</span>
+          </div>
+          <div id="mission-title-ml" class="mission-title-ml">ചായക്കടയിലെ പ്രഭാതം</div>
+          <div id="mission-obj" class="mission-obj">Walk or drive to Rajan's Chayakkada &amp; pay ₹20 via PalPay UPI.</div>
+        </div>
+      </div>
+
+      <!-- Top Right: Wanted Stars, Balance, Controls Quick Buttons -->
+      <div class="hud-top-right">
+        <div class="wanted-row" id="wanted-stars" aria-label="Wanted Level">
+          <span class="star" data-idx="1">★</span>
+          <span class="star" data-idx="2">★</span>
+          <span class="star" data-idx="3">★</span>
+          <span class="star" data-idx="4">★</span>
+          <span class="star" data-idx="5">★</span>
+        </div>
+        <div class="wallet-card">
+          <div class="wallet-row">
+            <span class="wallet-tag">PalPay ₹</span>
+            <span id="hud-cash" class="wallet-amount mono-num">₹1,250</span>
+          </div>
+          <div class="wallet-sub">
+            <span id="hud-time" class="mono-num">17:45</span>
+            <span class="dot">•</span>
+            <span id="hud-lut-chip">പൊൻവെയിൽ</span>
+          </div>
+        </div>
+        <div class="quick-actions">
+          <button id="btn-open-upi" class="hud-btn upi-accent" title="PalPay UPI (U / Tab)">
+            <span class="key-hint">U</span>
+            <span>PalPay UPI</span>
+          </button>
+          <button id="btn-open-gfx" class="hud-btn" title="Graphics & Grading (G)">
+            <span class="key-hint">G</span>
+            <span>FX</span>
+          </button>
+          <button id="btn-toggle-lang" class="hud-btn" title="Language">
+            <span id="hud-lang-label">ML+EN</span>
+          </button>
+          <button id="btn-toggle-audio" class="hud-btn" title="Audio Mute (M)">
+            <span id="hud-audio-icon">🔊</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom Left: Context Prompt (Enter Vehicle / Scan QR / Interact) -->
+      <div class="hud-bottom-left">
+        <div id="context-prompt" class="context-prompt hidden">
+          <span id="context-key" class="prompt-key">F</span>
+          <div class="prompt-text">
+            <span id="context-ml" class="ml-sm">ഓട്ടോയിൽ കയറുക</span>
+            <span id="context-en" class="en-sm">Enter Auto-Rickshaw</span>
+          </div>
+        </div>
+        <div class="controls-strip">
+          <span><kbd>WASD</kbd> Drive/Walk</span>
+          <span><kbd>F</kbd> Enter/Exit</span>
+          <span><kbd>Shift</kbd> Boost</span>
+          <span><kbd>Space</kbd> Drift/Jump</span>
+          <span><kbd>H</kbd> Horn</span>
+          <span><kbd>U</kbd> UPI</span>
+          <span><kbd>C</kbd> Camera</span>
+        </div>
+      </div>
+
+      <!-- Bottom Right: Speedometer & Vehicle Label -->
+      <div class="hud-bottom-right">
+        <div id="speed-card" class="speed-card">
+          <div class="veh-badge">
+            <span id="hud-veh-ml" class="ml-sm">കാൽനട</span>
+            <span id="hud-veh-en" class="en-sm">Arjun (On Foot)</span>
+          </div>
+          <div class="speed-readout">
+            <span id="hud-speed" class="speed-num mono-num">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+        </div>
+        <div id="perf-chip" class="perf-chip mono-num">
+          <span id="hud-fps">60 FPS</span> • <span id="hud-instances">0 inst</span>
+        </div>
+      </div>
+
+      <!-- Soundbox Payment Toast (Iconic Indian UPI Audio Box Pop) -->
+      <div id="soundbox-toast" class="soundbox-toast hidden">
+        <div class="sb-wave">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="sb-body">
+          <div class="sb-brand">നമ്പി PalPay Soundbox</div>
+          <div id="sb-msg-ml" class="sb-ml">₹20 ലഭിച്ചു!</div>
+          <div id="sb-msg-en" class="sb-en">Payment successful</div>
+        </div>
+      </div>
+
+      <!-- District Entry Cinematic Banner -->
+      <div id="district-toast" class="district-toast hidden">
+        <div id="dt-ml" class="dt-ml">പാലക്കാട് കോട്ട</div>
+        <div id="dt-en" class="dt-en">PALAKKAD FORT</div>
+      </div>
+
+      <!-- Story Dialogue Box -->
+      <div id="dialogue-box" class="dialogue-box hidden">
+        <div class="dlg-avatar" id="dlg-avatar">ര</div>
+        <div class="dlg-content">
+          <div class="dlg-speaker">
+            <span id="dlg-name-ml" class="ml-sm">രവി ചേട്ടൻ</span>
+            <span id="dlg-name-en" class="en-sm">Ravi Chettan</span>
+          </div>
+          <p id="dlg-text-ml" class="dlg-ml"></p>
+          <p id="dlg-text-en" class="dlg-en"></p>
+          <div class="dlg-footer">
+            <button id="btn-dlg-next" class="btn-dlg-next">തുടരുക • Continue (Enter)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PalPay UPI Smartphone Overlay -->
+      <aside id="upi-phone" class="upi-phone hidden" aria-label="PalPay UPI Phone">
+        <div class="phone-notch"></div>
+        <div class="phone-header">
+          <div class="phone-brand">
+            <span class="phone-logo">₹</span>
+            <div>
+              <div class="phone-title">PalPay • നമ്പി UPI</div>
+              <div class="phone-sub">arjun.palakkad@palpay</div>
+            </div>
+          </div>
+          <button id="btn-close-upi" class="icon-close">✕</button>
+        </div>
+
+        <div class="phone-balance-card">
+          <div class="pb-label">ലഭ്യമായ ബാലൻസ് • Available Balance</div>
+          <div id="upi-balance" class="pb-amount mono-num">₹1,250.00</div>
+          <div class="pb-demo-pin">Demo UPI PIN: <strong class="mono-num">1408</strong> (Game currency only)</div>
+        </div>
+
+        <div class="phone-tabs">
+          <button class="ptab active" data-tab="pay">QR / Pay</button>
+          <button class="ptab" data-tab="contacts">Contacts</button>
+          <button class="ptab" data-tab="passbook">Passbook</button>
+        </div>
+
+        <!-- Tab: Scan QR & Quick Pay -->
+        <div id="upi-tab-pay" class="phone-tab-panel">
+          <div class="qr-card">
+            <canvas id="upi-qr-canvas" width="128" height="128"></canvas>
+            <div class="qr-info">
+              <div id="qr-target-name" class="qr-name">രാജന്റെ ചായക്കട</div>
+              <div id="qr-target-vpa" class="qr-vpa mono-num">chayakkada@palpay</div>
+              <div id="qr-target-purpose" class="qr-purpose">Chai + Pazhampori (+40 HP)</div>
+              <div class="qr-amount-row">
+                <span>₹</span>
+                <input id="upi-amount-input" type="number" min="1" max="10000" value="20" class="mono-num" />
+              </div>
+            </div>
+          </div>
+
+          <div class="quick-vpa-list">
+            <button class="vpa-chip" data-vpa="chayakkada@palpay">☕ Chai ₹20</button>
+            <button class="vpa-chip" data-vpa="mechanic.suresh@palpay">🔧 Repair ₹350</button>
+            <button class="vpa-chip" data-vpa="police.challan@palpay">🚓 e-Challan ₹500</button>
+            <button class="vpa-chip" data-vpa="kalpathy.trust@palpay">🪔 Festival ₹250</button>
+          </div>
+
+          <div class="pin-pad-wrap">
+            <div class="pin-display">
+              <span class="pin-label">Enter 4-Digit UPI PIN</span>
+              <span id="upi-pin-dots" class="pin-dots mono-num">• • • •</span>
+            </div>
+            <div class="pin-grid">
+              <button class="pbtn" data-d="1">1</button>
+              <button class="pbtn" data-d="2">2</button>
+              <button class="pbtn" data-d="3">3</button>
+              <button class="pbtn" data-d="4">4</button>
+              <button class="pbtn" data-d="5">5</button>
+              <button class="pbtn" data-d="6">6</button>
+              <button class="pbtn" data-d="7">7</button>
+              <button class="pbtn" data-d="8">8</button>
+              <button class="pbtn" data-d="9">9</button>
+              <button class="pbtn pbtn-muted" data-d="C">CLR</button>
+              <button class="pbtn" data-d="0">0</button>
+              <button class="pbtn pbtn-ok" data-d="OK">PAY</button>
+            </div>
+            <div id="upi-status-msg" class="upi-status-msg"></div>
+          </div>
+        </div>
+
+        <!-- Tab: Contacts -->
+        <div id="upi-tab-contacts" class="phone-tab-panel hidden">
+          <div id="upi-contacts-list" class="contacts-list"></div>
+        </div>
+
+        <!-- Tab: Passbook -->
+        <div id="upi-tab-passbook" class="phone-tab-panel hidden">
+          <div id="upi-ledger-list" class="ledger-list"></div>
+        </div>
+      </aside>
+
+      <!-- Graphics & Color Grading Inspector Panel -->
+      <aside id="gfx-panel" class="gfx-panel hidden" aria-label="Graphics Settings">
+        <div class="gfx-header">
+          <div>
+            <div class="gfx-title">Render Pipeline • ഗ്രാഫിക്സ്</div>
+            <div class="gfx-sub">Toggle &amp; tune real-time shaders</div>
+          </div>
+          <button id="btn-close-gfx" class="icon-close">✕</button>
+        </div>
+
+        <div class="gfx-section">
+          <label class="gfx-label">Color Grading LUT Preset</label>
+          <div class="lut-grid">
+            <button class="lut-btn active" data-lut="golden">പൊൻവെയിൽ<br/><span>Golden Hour</span></button>
+            <button class="lut-btn" data-lut="monsoon">ഇടവപ്പാതി<br/><span>Monsoon Dusk</span></button>
+            <button class="lut-btn" data-lut="festival">കൽപ്പാത്തി<br/><span>Festival Night</span></button>
+            <button class="lut-btn" data-lut="neutral">സാധാരണ<br/><span>ACES Neutral</span></button>
+          </div>
+        </div>
+
+        <div class="gfx-toggles">
+          <label class="toggle-row"><span>Emissive Bloom</span><input type="checkbox" id="chk-bloom" checked /></label>
+          <label class="toggle-row"><span>Volumetric Light Shafts</span><input type="checkbox" id="chk-volumetrics" checked /></label>
+          <label class="toggle-row"><span>Water &amp; Road Reflections</span><input type="checkbox" id="chk-reflections" checked /></label>
+          <label class="toggle-row"><span>Color Grading Pass</span><input type="checkbox" id="chk-grading" checked /></label>
+          <label class="toggle-row"><span>Instanced Foliage &amp; Props</span><input type="checkbox" id="chk-instancing" checked /></label>
+          <label class="toggle-row"><span>Monsoon Mist / Rain Motes</span><input type="checkbox" id="chk-rain" checked /></label>
+        </div>
+
+        <div class="gfx-sliders">
+          <label class="slider-row">
+            <span>Bloom Strength <strong id="val-bloom" class="mono-num">0.68</strong></span>
+            <input type="range" id="rng-bloom" min="0" max="1.6" step="0.02" value="0.68" />
+          </label>
+          <label class="slider-row">
+            <span>Volumetric Intensity <strong id="val-vol" class="mono-num">0.90</strong></span>
+            <input type="range" id="rng-vol" min="0" max="1.8" step="0.05" value="0.90" />
+          </label>
+          <label class="slider-row">
+            <span>Exposure <strong id="val-exp" class="mono-num">1.08</strong></span>
+            <input type="range" id="rng-exp" min="0.6" max="1.7" step="0.02" value="1.08" />
+          </label>
+          <label class="slider-row">
+            <span>Saturation <strong id="val-sat" class="mono-num">1.18</strong></span>
+            <input type="range" id="rng-sat" min="0.5" max="1.7" step="0.02" value="1.18" />
+          </label>
+        </div>
+
+        <div class="gfx-stats mono-num">
+          <div>Instanced meshes: <strong id="stat-inst-count">0</strong></div>
+          <div>PBR map sets: <strong id="stat-pbr-count">8</strong> (albedo/norm/rough/metal)</div>
+          <div>Draw calls: <strong id="stat-draw-calls">0</strong></div>
+        </div>
+      </aside>
+
+      <!-- Mobile Touch Controls (shown on touch/narrow viewports) -->
+      <div id="touch-controls" class="touch-controls">
+        <div class="touch-pad">
+          <button class="tbtn" data-key="KeyW">▲</button>
+          <div class="touch-mid">
+            <button class="tbtn" data-key="KeyA">◀</button>
+            <button class="tbtn" data-key="KeyS">▼</button>
+            <button class="tbtn" data-key="KeyD">▶</button>
+          </div>
+        </div>
+        <div class="touch-actions">
+          <button class="tbtn accent" data-action="enter">F</button>
+          <button class="tbtn" data-action="horn">🎺</button>
+          <button class="tbtn" data-key="ShiftLeft">⚡</button>
+          <button class="tbtn" data-action="upi">₹</button>
+        </div>
+      </div>
+
+      <!-- Ending / Victory Modal -->
+      <div id="ending-modal" class="overlay-screen hidden">
+        <div class="ending-card">
+          <div class="title-eyebrow">അവസാനം • CHAPTER 5 COMPLETE</div>
+          <h2 class="ml-title">കൽപ്പാത്തി പ്രകാശിച്ചു!</h2>
+          <p class="ending-copy">
+            With Ravi Chettan cleared and the stolen festival ledger exposed, the Palakkad Gap wind carries thousands of glowing brass lamps across Kalpathy and Malampuzha. Keep exploring Palakkad, driving every vehicle, and earning PalPay UPI tips!
+          </p>
+          <div class="ending-stats mono-num">
+            <div>Balance: <strong id="end-cash">₹0</strong></div>
+            <div>UPI Transfers: <strong id="end-tx">0</strong></div>
+          </div>
+          <div class="title-actions">
+            <button id="btn-free-roam" class="btn-primary">Free Roam Palakkad</button>
+            <button id="btn-restart" class="btn-secondary">Replay Story</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
