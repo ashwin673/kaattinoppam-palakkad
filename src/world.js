@@ -401,6 +401,13 @@ export function buildPalakkadWorld(scene, pbr) {
       scene.add(pl);
     }
 
+    // Compact concrete pole base plinth
+    if (Math.abs(x - 40) < 16 && Math.abs(z) < 55) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.36, 0.62), matChajja);
+      curb.position.y = 0.18;
+      curb.receiveShadow = true;
+      g.add(curb);
+    }
     scene.add(g);
     heroLampPositions.push(new THREE.Vector3(x, 6.95, z));
   };
@@ -461,6 +468,15 @@ export function buildPalakkadWorld(scene, pbr) {
       crown.add(fg);
     }
     g.add(crown);
+    if (Math.abs(x - 40) < 16 && Math.abs(z) < 55) {
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.36, 2.05), matChajja);
+      planter.position.y = 0.18;
+      planter.receiveShadow = true;
+      g.add(planter);
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.38, 1.65), matBark);
+      soil.position.y = 0.18;
+      g.add(soil);
+    }
     scene.add(g);
   };
 
@@ -489,6 +505,15 @@ export function buildPalakkadWorld(scene, pbr) {
       puff.castShadow = true;
       g.add(puff);
     });
+    if (Math.abs(x - 40) < 16 && Math.abs(z) < 55) {
+      const planter = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.42, 2.35), matChajja);
+      planter.position.y = 0.21;
+      planter.receiveShadow = true;
+      g.add(planter);
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.44, 1.95), matBark);
+      soil.position.y = 0.21;
+      g.add(soil);
+    }
     scene.add(g);
   };
 

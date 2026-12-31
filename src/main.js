@@ -496,11 +496,14 @@ function animate(now) {
     } else {
       walkPhase = 0;
     }
-    const { legL, legR, armL, armR } = playerMesh.userData;
-    legL.rotation.x = Math.sin(walkPhase) * 0.55;
-    legR.rotation.x = -Math.sin(walkPhase) * 0.55;
-    armL.rotation.x = -Math.sin(walkPhase) * 0.45;
-    armR.rotation.x = Math.sin(walkPhase) * 0.45;
+    const { bodyRoot, legL, legR, armL, armR } = playerMesh.userData;
+    legL.rotation.x = Math.sin(walkPhase) * 0.62;
+    legR.rotation.x = -Math.sin(walkPhase) * 0.62;
+    armL.rotation.x = -Math.sin(walkPhase) * 0.48;
+    armR.rotation.x = Math.sin(walkPhase) * 0.48;
+    if (bodyRoot) {
+      bodyRoot.position.y = fwd !== 0 ? Math.abs(Math.sin(walkPhase)) * 0.055 : Math.sin(elapsed * 2.2) * 0.012;
+    }
     state.heading = playerMesh.rotation.y;
     activePos = playerMesh.position;
   }
@@ -549,7 +552,8 @@ function animate(now) {
 
   // Update Kerala NPCs walking sidewalks
   npcs.forEach((n) => {
-    n.mesh.position.y = THREE.MathUtils.lerp(n.mesh.position.y, 0.16, dt * 6);
+    n.mesh.position.y = THREE.MathUtils.lerp(n.mesh.position.y, n.speed === 0 ? 0.22 : 0.18, dt * 6);
+    if (n.speed === 0) return;
     if (n.axis === 'z') {
       n.mesh.position.z += n.dir * n.speed * dt;
       if (n.mesh.position.z > 125 || n.mesh.position.z < -118) n.dir *= -1;

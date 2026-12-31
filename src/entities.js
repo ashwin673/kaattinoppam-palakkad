@@ -2,49 +2,317 @@ import * as THREE from 'three';
 import { createMalayalamSignTexture } from './textures.js';
 import { ROAD_COORDS } from './world.js';
 
-// Build Player Character: Arjun (അർജുൻ)
+// Shared soft dark contact-shadow disc texture (grounds every person & vehicle cleanly!)
+function createContactShadowTexture() {
+  const s = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(s / 2, s / 2, 4, s / 2, s / 2, s / 2);
+  g.addColorStop(0.0, 'rgba(0,0,0,0.68)');
+  g.addColorStop(0.55, 'rgba(0,0,0,0.34)');
+  g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  return new THREE.CanvasTexture(c);
+}
+
+const SHADOW_TEX = createContactShadowTexture();
+
+function addContactShadow(parent, w, d, y = 0.03) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshBasicMaterial({ map: SHADOW_TEX, transparent: true, depthWrite: false })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = y;
+  parent.add(m);
+  return m;
+}
+
+// =============================================================================
+// HIGH-CRAFT ARTICULATED PLAYER CHARACTER: ARJUN (അർജുൻ)
+// Properly pivoted hips/shoulders, tapered capsule limbs, collared shirt,
+// styled hair, facial features, watch, sneakers, and grounded contact shadow!
+// =============================================================================
 export function createPlayerMesh() {
   const g = new THREE.Group();
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xa8714a, roughness: 0.65 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.6 });
-  const munduMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x181412, roughness: 0.8 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xa66e48, roughness: 0.58, metalness: 0.02 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.66 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x115e59, roughness: 0.62 });
+  const pantMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.78 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x2b1b10, roughness: 0.48 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe5b84b, metalness: 0.85, roughness: 0.25 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.65 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0x22252b, roughness: 0.85 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x171311, roughness: 0.72 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x14100d });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.36), shirtMat);
-  torso.position.y = 1.25;
+  addContactShadow(g, 1.35, 1.15, 0.04);
+
+  // Pelvis / hip root (everything above rides softly with stride bounce!)
+  const bodyRoot = new THREE.Group();
+  bodyRoot.position.y = 0.0;
+  g.add(bodyRoot);
+
+  // Belt & waist band
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.195, 0.14, 14), pantMat);
+  waist.position.y = 0.96;
+  waist.scale.set(1.18, 1, 0.82);
+  waist.castShadow = true;
+  bodyRoot.add(waist);
+
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.055, 14), beltMat);
+  belt.position.y = 0.99;
+  belt.scale.set(1.18, 1, 0.84);
+  bodyRoot.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.03), buckleMat);
+  buckle.position.set(0, 0.99, 0.165);
+  bodyRoot.add(buckle);
+
+  // Tapered athletic torso (collared Kerala casual shirt)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.195, 0.56, 16), shirtMat);
+  torso.position.y = 1.29;
+  torso.scale.set(1.16, 1, 0.78);
   torso.castShadow = true;
+  bodyRoot.add(torso);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), skinMat);
-  head.position.y = 1.9;
+  // Crisp folded shirt collar + placket buttons
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.032, 8, 16), collarMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 1.56, 0.01);
+  bodyRoot.add(collar);
+  [1.42, 1.31, 1.20].forEach((by) => {
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), shoeMat);
+    btn.position.set(0, by, 0.185);
+    bodyRoot.add(btn);
+  });
+
+  // Neck + Sculpted Head + Styled Hair + Subtle Face
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.57, 0);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.14, 12), skinMat);
+  neck.position.y = 0.05;
+  headGroup.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 16), skinMat);
+  head.position.y = 0.23;
+  head.scale.set(0.92, 1.06, 0.98);
   head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
-  hair.position.y = 1.94;
+  headGroup.add(head);
 
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.78, 0.24), munduMat);
-  legL.position.set(-0.18, 0.45, 0);
-  legL.castShadow = true;
-  const legR = legL.clone();
-  legR.position.x = 0.18;
+  // Subtle jaw & nose & ears
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.065, 8), skinMat);
+  nose.rotation.x = Math.PI * 0.45;
+  nose.position.set(0, 0.22, 0.155);
+  headGroup.add(nose);
+  [-0.14, 0.14].forEach((ex) => {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), skinMat);
+    ear.position.set(ex, 0.22, -0.01);
+    headGroup.add(ear);
+  });
+  // Eyes & eyebrows
+  [-0.052, 0.052].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), eyeMat);
+    eye.position.set(ex, 0.25, 0.138);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.012, 0.015), hairMat);
+    brow.position.set(ex, 0.282, 0.135);
+    headGroup.add(eye, brow);
+  });
+  // Neat short beard stubble shade
+  const beard = new THREE.Mesh(
+    new THREE.SphereGeometry(0.146, 14, 10, 0, Math.PI * 2, Math.PI * 0.58, Math.PI * 0.36),
+    new THREE.MeshStandardMaterial({ color: 0x241a15, roughness: 0.9 })
+  );
+  beard.position.set(0, 0.215, 0.012);
+  beard.scale.set(0.93, 0.98, 0.98);
+  headGroup.add(beard);
 
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.66, 0.18), skinMat);
-  armL.position.set(-0.46, 1.22, 0);
-  const armR = armL.clone();
-  armR.position.x = 0.46;
+  // Layered Kerala wavy dark hair
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.165, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    hairMat
+  );
+  hairCap.position.set(0, 0.245, -0.01);
+  hairCap.scale.set(0.96, 1.05, 1.02);
+  const hairWave = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.16, 6, 10), hairMat);
+  hairWave.rotation.z = Math.PI * 0.44;
+  hairWave.position.set(0.01, 0.365, 0.085);
+  headGroup.add(hairCap, hairWave);
+  bodyRoot.add(headGroup);
 
-  g.add(torso, head, hair, legL, legR, armL, armR);
-  g.userData = { legL, legR, armL, armR };
+  // Articulated Shoulder -> Upper/Lower Arms -> Hands + Watch
+  const makeArm = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.315, 1.50, 0);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.18, 6, 12), shirtMat);
+    sleeve.position.y = -0.1;
+    sleeve.castShadow = true;
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.28, 6, 12), skinMat);
+    forearm.position.set(0, -0.36, 0.02);
+    forearm.rotation.x = -0.12;
+    forearm.castShadow = true;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), skinMat);
+    hand.position.set(0, -0.54, 0.045);
+    pivot.add(sleeve, forearm, hand);
+    if (side === -1) {
+      // Classic metallic wristwatch on Arjun's left wrist
+      const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.032, 12), buckleMat);
+      watch.position.set(0, -0.47, 0.035);
+      pivot.add(watch);
+    }
+    return pivot;
+  };
+  const armL = makeArm(-1);
+  const armR = makeArm(1);
+  bodyRoot.add(armL, armR);
+
+  // Articulated Hip -> Thigh -> Shin -> Crisp Sneakers
+  const makeLeg = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.125, 0.92, 0);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.34, 6, 12), pantMat);
+    thigh.position.y = -0.22;
+    thigh.castShadow = true;
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.34, 6, 12), pantMat);
+    shin.position.y = -0.60;
+    shin.castShadow = true;
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.09, 0.26), shoeMat);
+    shoe.position.set(0, -0.84, 0.055);
+    shoe.castShadow = true;
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.142, 0.028, 0.275), soleMat);
+    sole.position.set(0, -0.895, 0.055);
+    pivot.add(thigh, shin, shoe, sole);
+    return pivot;
+  };
+  const legL = makeLeg(-1);
+  const legR = makeLeg(1);
+  bodyRoot.add(legL, legR);
+
+  g.userData = { bodyRoot, headGroup, legL, legR, armL, armR };
   return g;
 }
 
-// Helper: Volumetric Headlight Cone Mesh
-function addHeadlightBeam(parent, x, y, z, length = 11, radius = 2.6) {
+// =============================================================================
+// AUTHENTIC KERALA NPCs (Naattukar) — Rounded Anatomy, Mundu+Kasavu, Sarees!
+// =============================================================================
+export function createKeralaNPC(idx) {
+  const g = new THREE.Group();
+  const styles = [
+    { top: 0xfaf7f0, bot: 0xfefdf8, trim: 0xd9a441, type: 'mundu', skin: 0x9b6642 },
+    { top: 0x1e40af, bot: 0xfaf7f0, trim: 0xd9a441, type: 'mundu', skin: 0x8a5836 },
+    { top: 0x991b1b, bot: 0xf8e7bd, trim: 0xd9a441, type: 'saree', skin: 0x9e6a46 },
+    { top: 0x0f766e, bot: 0x0d9488, trim: 0xfde68a, type: 'saree', skin: 0xa8714a },
+    { top: 0xb45309, bot: 0xfef3c7, trim: 0xd9a441, type: 'saree', skin: 0x8e5c3a },
+    { top: 0x7b6a4e, bot: 0x62543d, trim: 0x262018, type: 'khaki', skin: 0x8c5938 }
+  ];
+  const st = styles[idx % styles.length];
+  const skinMat = new THREE.MeshStandardMaterial({ color: st.skin, roughness: 0.62 });
+  const topMat = new THREE.MeshStandardMaterial({ color: st.top, roughness: 0.72 });
+  const botMat = new THREE.MeshStandardMaterial({ color: st.bot, roughness: 0.74 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: st.trim, roughness: 0.45, metalness: st.trim === 0xd9a441 ? 0.45 : 0.05 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.78 });
+
+  addContactShadow(g, 1.15, 1.0, 0.03);
+
+  const root = new THREE.Group();
+  g.add(root);
+
+  if (st.type === 'mundu' || st.type === 'saree') {
+    // Draped traditional Kerala lower garment + golden Kasavu border!
+    const drape = new THREE.Mesh(
+      new THREE.CylinderGeometry(st.type === 'saree' ? 0.175 : 0.195, st.type === 'saree' ? 0.28 : 0.25, 0.88, 14),
+      botMat
+    );
+    drape.position.y = 0.50;
+    drape.castShadow = true;
+    const kasavu = new THREE.Mesh(
+      new THREE.CylinderGeometry(st.type === 'saree' ? 0.27 : 0.242, st.type === 'saree' ? 0.286 : 0.255, 0.08, 14),
+      trimMat
+    );
+    kasavu.position.y = 0.12;
+    root.add(drape, kasavu);
+  } else {
+    // Khaki trousers for auto driver / police
+    [-0.1, 0.1].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.62, 6, 10), botMat);
+      leg.position.set(lx, 0.44, 0);
+      leg.castShadow = true;
+      root.add(leg);
+    });
+  }
+
+  // Torso
+  const torso = new THREE.Mesh(
+    new THREE.CylinderGeometry(st.type === 'saree' ? 0.185 : 0.22, 0.17, 0.50, 14),
+    topMat
+  );
+  torso.position.y = 1.18;
+  torso.scale.set(1.12, 1, 0.8);
+  torso.castShadow = true;
+  root.add(torso);
+
+  // Diagonal Saree Pallu sash across shoulder for women!
+  if (st.type === 'saree') {
+    const pallu = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.58, 0.30), trimMat);
+    pallu.position.set(-0.04, 1.18, 0.02);
+    pallu.rotation.z = -0.45;
+    root.add(pallu);
+  }
+
+  // Rounded Arms
+  [-1, 1].forEach((side) => {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.42, 6, 10), st.type === 'khaki' ? topMat : skinMat);
+    arm.position.set(side * 0.245, 1.16, 0);
+    arm.rotation.z = side * 0.08;
+    arm.castShadow = true;
+    root.add(arm);
+  });
+
+  // Neck + Sculpted Head + Hair (bun + jasmine flower for saree!)
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.11, 10), skinMat);
+  neck.position.y = 1.46;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.142, 14, 12), skinMat);
+  head.position.y = 1.64;
+  head.scale.set(0.92, 1.04, 0.98);
+  head.castShadow = true;
+  const hair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
+    hairMat
+  );
+  hair.position.set(0, 1.66, -0.01);
+  root.add(neck, head, hair);
+
+  if (st.type === 'saree') {
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), hairMat);
+    bun.position.set(0, 1.62, -0.155);
+    const jasmine = new THREE.Mesh(
+      new THREE.TorusGeometry(0.065, 0.018, 6, 10),
+      new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.7 })
+    );
+    jasmine.position.set(0, 1.62, -0.13);
+    root.add(bun, jasmine);
+  }
+
+  return {
+    mesh: g,
+    speed: 1.55 + (idx % 5) * 0.35,
+    axis: idx % 2 === 0 ? 'z' : 'x',
+    dir: idx % 3 === 0 ? 1 : -1,
+    phase: idx * 0.7,
+    homeCoord: ROAD_COORDS[idx % ROAD_COORDS.length] + (idx % 2 === 0 ? 8.6 : -8.6)
+  };
+}
+
+// Subtle Volumetric Headlight Cone Mesh
+function addHeadlightBeam(parent, x, y, z, length = 11.5, radius = 2.4) {
   const geo = new THREE.ConeGeometry(radius, length, 16, 1, true);
   geo.rotateX(Math.PI / 2);
   geo.translate(0, 0, length * 0.5);
   const mat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color('#ffe5a8'),
+    color: new THREE.Color('#ffebc2'),
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.11,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide
@@ -56,308 +324,225 @@ function addHeadlightBeam(parent, x, y, z, length = 11, radius = 2.6) {
 }
 
 function addWheel(parent, x, y, z, r = 0.42, w = 0.28) {
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.85 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.82, roughness: 0.25 });
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 14), tireMat);
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.85 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 0.86, roughness: 0.2 });
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 18), tireMat);
   tire.rotation.z = Math.PI / 2;
   tire.position.set(x, y, z);
   tire.castShadow = true;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, w + 0.03, 10), rimMat);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.54, r * 0.54, w + 0.03, 12), rimMat);
   rim.rotation.z = Math.PI / 2;
   rim.position.set(x, y, z);
   parent.add(tire, rim);
   return tire;
 }
 
-// Build Authentic Indian / Kerala Vehicles with Physical Clearcoat Reflections + Bloom Lights!
+// Detailed Kerala Parked Scooter (instantly adds street authenticity next to Chayakkada!)
+export function createKeralaScooter(color = 0x1e293b) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color, metalness: 0.42, roughness: 0.22, clearcoat: 1.0 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x1a1816, roughness: 0.8 });
+  addContactShadow(g, 1.1, 2.0, 0.03);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 1.15), bodyMat);
+  deck.position.y = 0.36;
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.28), bodyMat);
+  apron.position.set(0, 0.68, 0.5);
+  apron.rotation.x = -0.18;
+  const rear = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.4, 0.75), bodyMat);
+  rear.position.set(0, 0.62, -0.35);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.14, 0.68), seatMat);
+  seat.position.set(0, 0.84, -0.25);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.1), seatMat);
+  handle.position.set(0, 1.06, 0.46);
+  const hl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfff3d4 }));
+  hl.position.set(0, 1.05, 0.54);
+  addWheel(g, 0, 0.26, 0.58, 0.26, 0.12);
+  addWheel(g, 0, 0.26, -0.56, 0.26, 0.12);
+  g.add(deck, apron, rear, seat, handle, hl);
+  return g;
+}
+
+// =============================================================================
+// AUTHENTIC INDIAN / KERALA VEHICLES (Clearcoat Reflections + Contact Shadows!)
+// =============================================================================
 export function createVehicle(type, opts = {}) {
   const g = new THREE.Group();
   const beams = [];
-  const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1c2').multiplyScalar(2.8) });
-  const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2f2f').multiplyScalar(2.6) });
-
+  const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1c2').multiplyScalar(2.4) });
+  const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2f2f').multiplyScalar(2.2) });
+  const chromeMat = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.14 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1e2c3a,
-    metalness: 0.25,
-    roughness: 0.08,
-    transmission: 0.15,
-    clearcoat: 1.0,
-    envMapIntensity: 1.8
+    color: 0x162230, metalness: 0.28, roughness: 0.06, clearcoat: 1.0, envMapIntensity: 1.9
   });
 
   let specs = {
     nameMl: 'ഓട്ടോറിക്ഷ',
     nameEn: 'Kerala Auto (KL-09)',
-    maxSpeed: 29,
-    accel: 24,
-    turnRate: 2.85,
-    radius: 1.65
+    maxSpeed: 29, accel: 24, turnRate: 2.85, radius: 1.65
   };
 
   if (type === 'auto') {
-    const blackMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1b1d20, metalness: 0.35, roughness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.08
-    });
-    const yellowMat = new THREE.MeshPhysicalMaterial({
-      color: 0xf5b800, metalness: 0.18, roughness: 0.3, clearcoat: 0.85, clearcoatRoughness: 0.12
-    });
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.72, 2.75), blackMat);
+    addContactShadow(g, 2.5, 3.6, 0.04);
+    const blackMat = new THREE.MeshPhysicalMaterial({ color: 0x191c20, metalness: 0.38, roughness: 0.22, clearcoat: 1.0 });
+    const yellowMat = new THREE.MeshPhysicalMaterial({ color: 0xf4b400, metalness: 0.18, roughness: 0.26, clearcoat: 0.9 });
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.68, 2.7), blackMat);
     chassis.position.y = 0.72;
     chassis.castShadow = true;
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.92, 1.95), yellowMat);
-    upper.position.set(0, 1.5, -0.32);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.88, 1.92), yellowMat);
+    upper.position.set(0, 1.48, -0.32);
     upper.castShadow = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.22, 2.35), yellowMat);
-    roof.position.set(0, 2.02, -0.1);
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.65, 0.1), glassMat);
-    wind.position.set(0, 1.5, 1.15);
-    wind.rotation.x = -0.22;
-
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), headMat);
+    // Rounded iconic Kerala auto canopy roof
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.88, 2.35, 14, 1, false, 0, Math.PI), yellowMat);
+    roof.rotation.z = Math.PI / 2;
+    roof.rotation.y = Math.PI / 2;
+    roof.scale.set(1, 0.32, 0.94);
+    roof.position.set(0, 1.88, -0.1);
+    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.62, 0.08), glassMat);
+    wind.position.set(0, 1.48, 1.12);
+    wind.rotation.x = -0.2;
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.14, 0.16), chromeMat);
+    bumper.position.set(0, 0.44, 1.42);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), headMat);
     hl.position.set(0, 0.85, 1.42);
-    beams.push(addHeadlightBeam(g, 0, 0.85, 1.45, 9.5, 2.2));
-    [-0.55, 0.55].forEach((tx) => {
+    beams.push(addHeadlightBeam(g, 0, 0.85, 1.45, 10.5, 2.2));
+    [-0.54, 0.54].forEach((tx) => {
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.08), tailMat);
-      tl.position.set(tx, 0.78, -1.4);
+      tl.position.set(tx, 0.78, -1.38);
       g.add(tl);
     });
-    // Iconic 3-wheel layout
     addWheel(g, 0, 0.35, 1.05, 0.35, 0.24);
     addWheel(g, -0.78, 0.35, -0.88, 0.35, 0.24);
     addWheel(g, 0.78, 0.35, -0.88, 0.35, 0.24);
-    g.add(chassis, upper, roof, wind, hl);
+    g.add(chassis, upper, roof, wind, bumper, hl);
   } else if (type === 'bus') {
-    // Iconic Kerala KSRTC "Aanavandi" red & cream Super Fast!
-    specs = {
-      nameMl: 'കെ.എസ്.ആർ.ടി.സി ആനവണ്ടി',
-      nameEn: 'Aanavandi Super Fast',
-      maxSpeed: 24,
-      accel: 12,
-      turnRate: 1.45,
-      radius: 3.4
-    };
-    const redMat = new THREE.MeshPhysicalMaterial({
-      color: 0xb91c1c, metalness: 0.28, roughness: 0.26, clearcoat: 1.0, clearcoatRoughness: 0.1
-    });
-    const creamMat = new THREE.MeshPhysicalMaterial({
-      color: 0xfef3c7, metalness: 0.18, roughness: 0.3, clearcoat: 0.9
-    });
+    specs = { nameMl: 'കെ.എസ്.ആർ.ടി.സി ആനവണ്ടി', nameEn: 'Aanavandi Super Fast', maxSpeed: 24, accel: 12, turnRate: 1.45, radius: 3.4 };
+    addContactShadow(g, 3.8, 9.8, 0.04);
+    const redMat = new THREE.MeshPhysicalMaterial({ color: 0xb91c1c, metalness: 0.28, roughness: 0.24, clearcoat: 1.0 });
+    const creamMat = new THREE.MeshPhysicalMaterial({ color: 0xfef3c7, metalness: 0.16, roughness: 0.28, clearcoat: 0.9 });
     const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
     const lower = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.35, 8.6), redMat);
-    lower.position.y = 1.25;
-    lower.castShadow = true;
+    lower.position.y = 1.25; lower.castShadow = true;
     const mid = new THREE.Mesh(new THREE.BoxGeometry(2.62, 1.25, 8.55), creamMat);
-    mid.position.y = 2.5;
-    mid.castShadow = true;
+    mid.position.y = 2.5; mid.castShadow = true;
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 8.5), redMat);
     top.position.y = 3.35;
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.69, 0.24, 8.62), stripeMat);
     stripe.position.y = 1.88;
     const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.05, 0.12), glassMat);
     frontGlass.position.set(0, 2.52, 4.3);
-
-    // Glowing Malayalam Destination Board
-    const bTex = createMalayalamSignTexture('പാലക്കാട് • മലമ്പുഴ', 'SUPER FAST', {
-      bg: '#1c0b0b', border: '#fde047', text: '#fef08a', width: 512, height: 128
-    });
-    const board = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.15, 0.52),
-      new THREE.MeshBasicMaterial({ map: bTex })
-    );
+    const bTex = createMalayalamSignTexture('പാലക്കാട് • മലമ്പുഴ', 'SUPER FAST', { bg: '#1c0b0b', border: '#fde047', text: '#fef08a', width: 512, height: 128, lightBox: false });
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 0.52), new THREE.MeshBasicMaterial({ map: bTex }));
     board.position.set(0, 3.3, 4.33);
-
     [-0.95, 0.95].forEach((lx) => {
       const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.1), headMat);
       hl.position.set(lx, 0.95, 4.32);
-      g.add(hl);
       beams.push(addHeadlightBeam(g, lx, 0.95, 4.35, 14, 2.8));
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.1), tailMat);
       tl.position.set(lx, 0.95, -4.32);
-      g.add(tl);
+      g.add(hl, tl);
     });
     [[-1.3, 2.6], [1.3, 2.6], [-1.3, -2.4], [1.3, -2.4]].forEach(([wx, wz]) => addWheel(g, wx, 0.58, wz, 0.58, 0.36));
     g.add(lower, mid, top, stripe, frontGlass, board);
   } else if (type === 'bullet') {
-    specs = {
-      nameMl: 'ബുള്ളറ്റ് ക്രൂയിസർ',
-      nameEn: 'Royal Cruiser (KL-09)',
-      maxSpeed: 38,
-      accel: 34,
-      turnRate: 3.1,
-      radius: 1.25
-    };
-    const chrome = new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.12 });
+    specs = { nameMl: 'ബുള്ളറ്റ് ക്രൂയിസർ', nameEn: 'Royal Cruiser (KL-09)', maxSpeed: 38, accel: 34, turnRate: 3.1, radius: 1.25 };
+    addContactShadow(g, 1.3, 2.6, 0.04);
     const tank = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.42, 0.95),
-      new THREE.MeshPhysicalMaterial({ color: opts.color || 0x166534, metalness: 0.5, roughness: 0.18, clearcoat: 1.0 })
+      new THREE.CapsuleGeometry(0.22, 0.55, 8, 12),
+      new THREE.MeshPhysicalMaterial({ color: opts.color || 0x166534, metalness: 0.52, roughness: 0.16, clearcoat: 1.0 })
     );
-    tank.position.set(0, 0.98, 0.2);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.45, 1.5), chrome);
+    tank.rotation.x = Math.PI / 2;
+    tank.position.set(0, 0.98, 0.18);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 1.48), chromeMat);
     frame.position.set(0, 0.62, 0);
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.85), new THREE.MeshStandardMaterial({ color: 0x291a10 }));
-    seat.position.set(0, 0.88, -0.42);
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.86, 8), chrome);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.82), new THREE.MeshStandardMaterial({ color: 0x26180f }));
+    seat.position.set(0, 0.88, -0.44);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.86, 10), chromeMat);
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, 1.18, 0.62);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), headMat);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), headMat);
     hl.position.set(0, 0.98, 0.92);
-    beams.push(addHeadlightBeam(g, 0, 0.98, 0.95, 11, 1.9));
+    beams.push(addHeadlightBeam(g, 0, 0.98, 0.95, 11.5, 2.0));
     addWheel(g, 0, 0.4, 0.92, 0.4, 0.16);
     addWheel(g, 0, 0.4, -0.92, 0.4, 0.18);
     g.add(tank, frame, seat, bar, hl);
   } else if (type === 'police') {
-    specs = {
-      nameMl: 'കേരള പോലീസ് ജീപ്പ്',
-      nameEn: 'Kerala Police Interceptor',
-      maxSpeed: 33,
-      accel: 26,
-      turnRate: 2.55,
-      radius: 2.1
-    };
-    const whiteMat = new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, metalness: 0.2, roughness: 0.24, clearcoat: 1.0 });
-    const blueMat = new THREE.MeshPhysicalMaterial({ color: 0x1e3a8a, metalness: 0.35, roughness: 0.24, clearcoat: 1.0 });
+    specs = { nameMl: 'കേരള പോലീസ് ജീപ്പ്', nameEn: 'Kerala Police Interceptor', maxSpeed: 33, accel: 26, turnRate: 2.55, radius: 2.1 };
+    addContactShadow(g, 3.0, 5.2, 0.04);
+    const whiteMat = new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, metalness: 0.22, roughness: 0.22, clearcoat: 1.0 });
+    const blueMat = new THREE.MeshPhysicalMaterial({ color: 0x1e3a8a, metalness: 0.35, roughness: 0.22, clearcoat: 1.0 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.92, 4.3), whiteMat);
-    body.position.y = 0.9;
-    body.castShadow = true;
+    body.position.y = 0.9; body.castShadow = true;
     const band = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.28, 4.32), blueMat);
     band.position.y = 0.88;
     const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.82, 2.35), whiteMat);
-    cabin.position.set(0, 1.72, -0.18);
-    cabin.castShadow = true;
+    cabin.position.set(0, 1.72, -0.18); cabin.castShadow = true;
     const wind = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.62, 0.1), glassMat);
     wind.position.set(0, 1.7, 1.0);
-    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.24), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2233').multiplyScalar(3.2) }));
+    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.24), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2233').multiplyScalar(2.6) }));
     barR.position.set(-0.34, 2.24, -0.1);
-    const barB = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.24), new THREE.MeshBasicMaterial({ color: new THREE.Color('#2288ff').multiplyScalar(3.2) }));
+    const barB = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.24), new THREE.MeshBasicMaterial({ color: new THREE.Color('#2288ff').multiplyScalar(2.6) }));
     barB.position.set(0.34, 2.24, -0.1);
-    g.userData.sirenR = barR;
-    g.userData.sirenB = barB;
+    g.userData.sirenR = barR; g.userData.sirenB = barB;
     [-0.74, 0.74].forEach((lx) => {
       const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.1), headMat);
       hl.position.set(lx, 0.95, 2.18);
-      g.add(hl);
-      beams.push(addHeadlightBeam(g, lx, 0.95, 2.2, 12.5, 2.4));
+      beams.push(addHeadlightBeam(g, lx, 0.95, 2.2, 13, 2.4));
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.1), tailMat);
       tl.position.set(lx, 0.95, -2.18);
-      g.add(tl);
+      g.add(hl, tl);
     });
     [[-1.0, 1.38], [1.0, 1.38], [-1.0, -1.35], [1.0, -1.35]].forEach(([wx, wz]) => addWheel(g, wx, 0.48, wz, 0.48, 0.3));
     g.add(body, band, cabin, wind, barR, barB);
   } else {
-    // Classic Kerala Ambassador Sedan (അംബാസഡർ)
-    specs = {
-      nameMl: 'അംബാസഡർ ക്ലാസിക്',
-      nameEn: 'Ambassador Classic (KL-09)',
-      maxSpeed: 34,
-      accel: 25,
-      turnRate: 2.35,
-      radius: 2.05
-    };
+    specs = { nameMl: 'അംബാസഡർ ക്ലാസിക്', nameEn: 'Ambassador Classic (KL-09)', maxSpeed: 34, accel: 25, turnRate: 2.35, radius: 2.05 };
+    addContactShadow(g, 2.9, 5.2, 0.04);
     const paint = new THREE.MeshPhysicalMaterial({
-      color: opts.color || 0xf3ead8,
-      metalness: 0.32,
-      roughness: 0.2,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      envMapIntensity: 1.65
+      color: opts.color || 0xf4eee2, metalness: 0.34, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.75
     });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.76, 4.3), paint);
-    body.position.y = 0.76;
-    body.castShadow = true;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.7, 2.25), paint);
-    cabin.position.set(0, 1.44, -0.15);
-    cabin.castShadow = true;
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 0.1), glassMat);
-    wind.position.set(0, 1.42, 0.98);
-    wind.rotation.x = -0.25;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.74, 4.3), paint);
+    body.position.y = 0.76; body.castShadow = true;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.68, 2.2), paint);
+    cabin.position.set(0, 1.42, -0.15); cabin.castShadow = true;
+    const roofCap = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.15, 12, 1, false, 0, Math.PI), paint);
+    roofCap.rotation.z = Math.PI / 2; roofCap.rotation.y = Math.PI / 2;
+    roofCap.scale.set(1, 0.18, 0.97);
+    roofCap.position.set(0, 1.74, -0.15);
+    const bumperF = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.15, 0.18), chromeMat);
+    bumperF.position.set(0, 0.48, 2.2);
+    const bumperR = bumperF.clone(); bumperR.position.z = -2.2;
+    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 0.08), glassMat);
+    wind.position.set(0, 1.42, 0.97); wind.rotation.x = -0.25;
     [-0.72, 0.72].forEach((lx) => {
-      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), headMat);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), headMat);
       hl.position.set(lx, 0.8, 2.16);
-      g.add(hl);
-      beams.push(addHeadlightBeam(g, lx, 0.8, 2.2, 12, 2.3));
+      beams.push(addHeadlightBeam(g, lx, 0.8, 2.2, 13, 2.3));
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.08), tailMat);
       tl.position.set(lx, 0.8, -2.16);
-      g.add(tl);
+      g.add(hl, tl);
     });
     [[-0.98, 1.35], [0.98, 1.35], [-0.98, -1.35], [0.98, -1.35]].forEach(([wx, wz]) => addWheel(g, wx, 0.44, wz, 0.44, 0.28));
-    g.add(body, cabin, wind);
+    g.add(body, cabin, roofCap, bumperF, bumperR, wind);
   }
 
   return {
-    type,
-    mesh: g,
-    beams,
-    specs,
-    speed: 0,
-    hp: 100,
-    isAI: !!opts.isAI,
-    isPolice: type === 'police',
-    axis: opts.axis || 'z',
-    dir: opts.dir || 1,
-    laneCoord: opts.laneCoord ?? 40
-  };
-}
-
-// Create Indianised Kerala NPCs (Mundu + shirt, Kasavu/colorful sarees, khaki auto drivers!)
-export function createKeralaNPC(idx) {
-  const g = new THREE.Group();
-  const styles = [
-    { top: 0xffffff, bot: 0xfef3c7, isSaree: false }, // Mundu & crisp white shirt
-    { top: 0x0f766e, bot: 0xfdf8ee, isSaree: false }, // Teal shirt & mundu
-    { top: 0xb91c1c, bot: 0xfde68a, isSaree: true },  // Kerala kasavu/maroon saree
-    { top: 0x1d4ed8, bot: 0x0ea5e9, isSaree: true },  // Blue saree
-    { top: 0xd97706, bot: 0xfef3c7, isSaree: true },  // Gold festival saree
-    { top: 0x78674e, bot: 0x5c4f3b, isSaree: false }  // Khaki auto driver / officer
-  ];
-  const st = styles[idx % styles.length];
-  const skinMat = new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0x9b6642 : 0x845232, roughness: 0.7 });
-  const topMat = new THREE.MeshStandardMaterial({ color: st.top, roughness: 0.75 });
-  const botMat = new THREE.MeshStandardMaterial({ color: st.bot, roughness: 0.72 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x151210, roughness: 0.85 });
-
-  const body = new THREE.Mesh(
-    new THREE.CylinderGeometry(st.isSaree ? 0.24 : 0.26, st.isSaree ? 0.34 : 0.3, 0.86, 8),
-    botMat
-  );
-  body.position.y = 0.45;
-  body.castShadow = true;
-
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.64, 0.32), topMat);
-  torso.position.y = 1.15;
-  torso.castShadow = true;
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 10), skinMat);
-  head.position.y = 1.72;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-  hair.position.y = 1.76;
-
-  g.add(body, torso, head, hair);
-  return {
-    mesh: g,
-    speed: 1.8 + (idx % 5) * 0.45,
-    axis: idx % 2 === 0 ? 'z' : 'x',
-    dir: idx % 3 === 0 ? 1 : -1,
-    phase: idx * 0.7,
-    homeCoord: ROAD_COORDS[idx % ROAD_COORDS.length] + (idx % 2 === 0 ? 8.8 : -8.8)
+    type, mesh: g, beams, specs, speed: 0, hp: 100,
+    isAI: !!opts.isAI, isPolice: type === 'police',
+    axis: opts.axis || 'z', dir: opts.dir || 1, laneCoord: opts.laneCoord ?? 40
   };
 }
 
 export function spawnWorldEntities(scene) {
   const vehicles = [];
-  const parkedSpecs = [
-    // Right by spawn facing Palakkad Fort & Chayakkada!
+  [
     { type: 'auto', x: 43.2, z: 14, rotY: Math.PI },
-    { type: 'ambassador', x: 43.4, z: -2, rotY: Math.PI, color: 0xf5ecd8 },
-    { type: 'bullet', x: 51.5, z: 14.5, rotY: -Math.PI / 2, color: 0x065f46 },
-    // KSRTC Stand iconic parked Aanavandi buses
+    { type: 'ambassador', x: 35.8, z: -12, rotY: 0, color: 0xf4eee2 },
+    { type: 'bullet', x: 47.4, z: 10.5, rotY: -Math.PI * 0.42, color: 0x065f46 },
     { type: 'bus', x: 72, z: 72, rotY: 0 },
     { type: 'bus', x: 92, z: 72, rotY: Math.PI },
-    // Kalpathy & Workshop & Olavakkode rides
     { type: 'ambassador', x: -72, z: -64, rotY: -Math.PI / 2, color: 0x7f1d1d },
     { type: 'auto', x: -64, z: 72, rotY: 0 },
     { type: 'ambassador', x: 64, z: -90, rotY: Math.PI / 2, color: 0x1e3a5f }
-  ];
-  parkedSpecs.forEach((p) => {
+  ].forEach((p) => {
     const v = createVehicle(p.type, { color: p.color });
     v.mesh.position.set(p.x, 0, p.z);
     v.mesh.rotation.y = p.rotY;
@@ -365,16 +550,23 @@ export function spawnWorldEntities(scene) {
     vehicles.push(v);
   });
 
-  // Living AI Traffic moving smoothly on Palakkad avenues
-  const trafficSpecs = [
+  // Row of neatly parked Kerala scooters along Chayakkada sidewalk (just like reference!)
+  [0x1e293b, 0x991b1b, 0x0f766e, 0xd97706].forEach((col, i) => {
+    const sc = createKeralaScooter(col);
+    sc.position.set(48.6, 0.22, -7.2 - i * 1.45);
+    sc.rotation.y = -Math.PI * 0.46;
+    scene.add(sc);
+  });
+
+  // Living AI Traffic
+  [
     { type: 'auto', axis: 'z', laneCoord: -36.8, z: -60, dir: 1 },
     { type: 'bus', axis: 'z', laneCoord: 36.8, z: 90, dir: -1 },
     { type: 'ambassador', axis: 'x', laneCoord: -36.8, x: -20, dir: 1, color: 0x14532d },
     { type: 'auto', axis: 'x', laneCoord: 36.8, x: 40, dir: -1 },
     { type: 'ambassador', axis: 'z', laneCoord: -116.8, z: 40, dir: 1, color: 0xfef3c7 },
     { type: 'auto', axis: 'x', laneCoord: -116.8, x: -10, dir: 1 }
-  ];
-  trafficSpecs.forEach((ts) => {
+  ].forEach((ts) => {
     const v = createVehicle(ts.type, { ...ts, isAI: true });
     if (ts.axis === 'z') {
       v.mesh.position.set(ts.laneCoord, 0, ts.z);
@@ -387,7 +579,7 @@ export function spawnWorldEntities(scene) {
     vehicles.push(v);
   });
 
-  // Kerala Police interceptors (patrol / pursue during Wanted Level!)
+  // Kerala Police Interceptors
   const policeUnits = [];
   [[-40, -120], [120, 40], [40, 120]].forEach(([px, pz]) => {
     const pv = createVehicle('police', { isAI: true });
@@ -397,14 +589,18 @@ export function spawnWorldEntities(scene) {
     policeUnits.push(pv);
   });
 
-  // 30 Indianised Kerala NPCs along sidewalks
+  // 32 Indianised Kerala NPCs (2 hero locals standing right by Thattukada cart!)
   const npcs = [];
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 32; i++) {
     const npc = createKeralaNPC(i);
-    if (npc.axis === 'z') {
-      npc.mesh.position.set(npc.homeCoord, 0.16, ((i * 23) % 210) - 105);
+    if (i < 2) {
+      npc.mesh.position.set(48.8, 0.22, 2.2 + i * 1.4);
+      npc.mesh.rotation.y = -Math.PI * 0.4;
+      npc.speed = 0; // chatting beside the Thattukada pushcart!
+    } else if (npc.axis === 'z') {
+      npc.mesh.position.set(npc.homeCoord, 0.2, ((i * 23) % 210) - 105);
     } else {
-      npc.mesh.position.set(((i * 29) % 210) - 105, 0.16, npc.homeCoord);
+      npc.mesh.position.set(((i * 29) % 210) - 105, 0.2, npc.homeCoord);
     }
     scene.add(npc.mesh);
     npcs.push(npc);
