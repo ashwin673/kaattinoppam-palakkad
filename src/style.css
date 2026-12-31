@@ -979,3 +979,26 @@ html, body {
   0%, 100% { transform: rotate(45deg) translate(0, 0); }
   50% { transform: rotate(45deg) translate(-2px, -2px); }
 }
+
+.vital-fill.fuel { background: linear-gradient(90deg, #ef4444, #f59e0b, #22c55e); }
+.challan-card {
+  background: rgba(127, 29, 29, 0.25);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.challan-card.paid {
+  background: rgba(6, 78, 59, 0.25);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.sms-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.sms-from { font-size: 11px; font-weight: 700; color: #5eead4; margin-bottom: 2px; }
+.sms-text { font-size: 11px; color: var(--text-primary); line-height: 1.4; }

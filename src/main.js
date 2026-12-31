@@ -10,14 +10,17 @@ import { createSkyDomeMaterial, ColorGradingShader } from './shaders.js';
 import { buildPalakkadWorld } from './world.js';
 import { buildExtendedPalakkadDistrict } from './district.js';
 import { createPlayerMesh, spawnWorldEntities } from './entities.js';
-import { STORY_CHAPTERS, UPI_CONTACTS, WORLD_BOUNDS } from './story.js';
-import { sampleDayNight } from './cycle.js';
+import { STORY_CHAPTERS, UPI_CONTACTS, INTERACTABLES, WORLD_BOUNDS, DISTRICTS } from './story.js';
+import { sampleDayNight, formatClock12h } from './cycle.js';
 import { CrashVFX } from './vfx.js';
+import { WeatherSystem } from './weather.js';
+import { TrafficEnforcement } from './police.js';
+import { getDefaultSave, loadGameSave, writeGameSave, clearGameSave } from './save.js';
 import { PalakkadAudio } from './audio.js';
 import { PalakkadUI } from './ui.js';
 
 // =============================================================================
-// 1. RENDERER, SCENE, POST-PROCESSING PIPELINE
+// 1. RENDERER, SCENE, POST-PROCESSING PIPELINE & ADAPTIVE QUALITY
 // =============================================================================
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -33,20 +36,15 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#b2cee4', 0.0009);
 
 const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 1600);
-camera.position.set(37.5, 4.2, 29);
-
 const skyMat = createSkyDomeMaterial();
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(940, 32, 20), skyMat);
-scene.add(skyDome);
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(940, 32, 20), skyMat));
 
-// Bright crisp tropical daylight environment map for clearcoat reflections on cars & water!
 let currentEnvTex = createSkyEnvironment(renderer, 'day');
 scene.environment = currentEnvTex;
 
 const hemiLight = new THREE.HemisphereLight('#c7ddf5', '#4b5a3c', 1.18);
 scene.add(hemiLight);
 
-// Dynamic Sun Directional Light (frustum tracks the player across the ENTIRE Palakkad map!)
 const sunLight = new THREE.DirectionalLight('#fff8ea', 2.45);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
@@ -61,124 +59,353 @@ sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-// Subtle readability fill light around player (stronger at dusk/night, subtle in day)
-const playerFill = new THREE.PointLight('#fff4de', 0.6, 12, 1.6);
+const playerFill = new THREE.PointLight('#fff4de', 0.5, 12, 1.6);
 scene.add(playerFill);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.30, 0.35, 0.90
-);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.30, 0.35, 0.90);
 composer.addPass(bloomPass);
 const gradingPass = new ShaderPass(ColorGradingShader);
 composer.addPass(gradingPass);
 
 // =============================================================================
-// 2. BUILD PALAKKAD DISTRICT, ENTITIES & CRASH VFX
+// 2. WORLD, ENTITIES, WEATHER, POLICE ENFORCEMENT & VFX
 // =============================================================================
 const pbr = createPBRLibrary();
 const world = buildPalakkadWorld(scene, pbr);
 const district = buildExtendedPalakkadDistrict(scene, pbr);
 const { vehicles, policeUnits, npcs } = spawnWorldEntities(scene);
 const vfx = new CrashVFX(scene);
+const weather = new WeatherSystem(scene);
+const police = new TrafficEnforcement();
+const audio = new PalakkadAudio();
 
 const playerMesh = createPlayerMesh();
 playerMesh.position.set(45.6, 0.08, 18);
 playerMesh.rotation.y = Math.PI;
 scene.add(playerMesh);
 
-const audio = new PalakkadAudio();
-
 // =============================================================================
-// 3. GAME STATE & 24-HOUR DAY/NIGHT SETTINGS (OPENS IN BRIGHT 09:30 AM DAY!)
+// 3. STATE & PERSISTENT SAVE
 // =============================================================================
+const existingSave = loadGameSave();
 const gfx = {
   autoTime: true,
-  monsoon: false,
+  weather: 'clear',
+  quality: 'auto',
   bloom: true,
   volumetrics: true,
   reflections: true,
   grading: true,
   instancing: true,
-  rain: true,
-  bloomStrength: 0.30,
-  volumetricIntensity: 0.9,
-  exposure: 0.96,
-  saturation: 1.08,
-  manualExposureOverride: false
+  rain: true
 };
 
 const state = {
   started: false,
-  timeOfDay: 9.5, // 09:30 AM — bright, vibrant crisp Palakkad daylight on open, then full 24h cycle!
+  paused: false,
+  timeOfDay: 9.5, // Bright 09:30 AM morning daylight!
   hp: 100,
   nitro: 100,
-  cash: 1250,
+  cash: 650,
+  bank: 1250,
   wanted: 0,
   txCount: 0,
+  outfit: 'casual',
+  choices: {},
   vehicle: null,
   heading: Math.PI,
   footSpeed: 0,
-  camMode: 0,
+  camMode: 0, // 0 = TP Chase, 1 = Wide TP, 2 = First-Person Cockpit!
   camShake: 0,
   chapterIdx: 0,
+  activeSideMission: null,
   dialogueQueue: [],
   activeDialogue: null,
-  storyComplete: false,
   fps: 60,
   lastEnvPeriod: 'day',
   currentDayLabel: 'രാവിലെ',
   smokeTimer: 0,
   skidTimer: 0,
-  crashCooldown: 0
+  crashCooldown: 0,
+  gearStep: 0
 };
 
-function updateDayNight(dt, force = false) {
-  if (gfx.autoTime && state.started && !force) {
-    // 1 game hour ≈ 15 real seconds -> full 24h Palakkad day/night cycle ≈ 6 minutes!
-    state.timeOfDay = (state.timeOfDay + dt / 15) % 24;
-  }
-  const dn = sampleDayNight(state.timeOfDay, gfx.monsoon);
-  state.currentDayLabel = dn.nameMl;
+function applyOutfit(name) {
+  state.outfit = name;
+  const color = name === 'kasavu' ? 0xfaf3df : name === 'night' ? 0x1e293b : 0x0f766e;
+  playerMesh.userData.bodyRoot?.traverse((ch) => {
+    if (ch.isMesh && ch.geometry?.type === 'CylinderGeometry' && ch.position.y > 1.2 && ch.position.y < 1.35) {
+      ch.material.color.setHex(color);
+    }
+  });
+}
 
+function applyQuality(q) {
+  gfx.quality = q;
+  const pr = q === 'high' ? Math.min(window.devicePixelRatio || 1, 2)
+    : q === 'med' ? 1.25
+    : q === 'low' ? 0.85
+    : Math.min(window.devicePixelRatio || 1, state.fps < 28 ? 1.0 : 1.5);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.enabled = gfx.bloom && q !== 'low';
+}
+
+function buildSavePayload() {
+  const pos = state.vehicle ? state.vehicle.mesh.position : playerMesh.position;
+  return {
+    timeOfDay: state.timeOfDay,
+    weather: gfx.weather,
+    cash: state.cash,
+    bank: state.bank,
+    hp: state.hp,
+    fuel: state.vehicle ? state.vehicle.fuel : 100,
+    chapterIdx: state.chapterIdx,
+    choices: state.choices,
+    bonusCollected: Array.from(district.bonusCollected),
+    outfit: state.outfit,
+    challans: police.challans,
+    messages: ui.messages,
+    ledger: ui.ledger,
+    pos: { x: pos.x, y: pos.y, z: pos.z },
+    heading: state.heading,
+    txCount: state.txCount,
+    settings: { quality: gfx.quality, autoTime: gfx.autoTime, bloom: gfx.bloom, volumetrics: gfx.volumetrics, reflections: gfx.reflections, grading: gfx.grading }
+  };
+}
+
+function saveProgress() {
+  return writeGameSave(buildSavePayload());
+}
+
+function nearestDistrictName(pos) {
+  let best = 'Palakkad Town', minD = Infinity;
+  DISTRICTS.forEach((d) => {
+    const dist = Math.hypot(pos.x - d.x, pos.z - d.z);
+    if (dist < minD) { minD = dist; best = d.en; }
+  });
+  return best;
+}
+
+// =============================================================================
+// 4. UI CALLBACKS
+// =============================================================================
+const ui = new PalakkadUI({
+  onStart: (useSave) => {
+    audio.init();
+    if (useSave && existingSave) {
+      state.timeOfDay = existingSave.timeOfDay ?? 9.5;
+      state.cash = existingSave.cash ?? 650;
+      state.bank = existingSave.bank ?? 1250;
+      state.hp = existingSave.hp ?? 100;
+      state.chapterIdx = Math.min(STORY_CHAPTERS.length, existingSave.chapterIdx ?? 0);
+      state.choices = existingSave.choices || {};
+      state.txCount = existingSave.txCount || 0;
+      (existingSave.bonusCollected || []).forEach((id) => district.bonusCollected.add(id));
+      police.hydrate(existingSave.challans || []);
+      weather.setMode(existingSave.weather || 'clear');
+      gfx.weather = existingSave.weather || 'clear';
+      if (existingSave.pos) playerMesh.position.set(existingSave.pos.x, 0.08, existingSave.pos.z);
+      applyOutfit(existingSave.outfit || 'casual');
+      ui.hydrate({ ledger: existingSave.ledger, messages: existingSave.messages, challans: police.challans, hasSave: true });
+      ui.showSoundbox('സേവ് ലോഡ് ചെയ്തു!', 'Welcome back to Palakkad!');
+    } else {
+      const def = getDefaultSave();
+      police.hydrate([]);
+      ui.hydrate({
+        ledger: [{ dir: 'credit', title: 'Opening Bank • അമ്മുമ്മയുടെ അക്കൗണ്ട്', vpa: 'grandma.palakkad@palpay', amt: 1250, utr: 'PLK90481203' }],
+        messages: def.messages,
+        challans: [],
+        hasSave: !!existingSave
+      });
+    }
+
+    state.started = true;
+    document.getElementById('title-screen').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    const ch = STORY_CHAPTERS[state.chapterIdx];
+    world.setBeaconTarget(ch ? ch.targetPos : null);
+    if (!useSave && ch?.introDialogue) queueDialogue(ch.introDialogue);
+    updateDayNight(0, true);
+  },
+  onPauseChange: (paused) => { state.paused = paused; },
+  onSaveNow: () => saveProgress(),
+  onResetSave: () => { clearGameSave(); window.location.reload(); },
+  onToggleMute: () => audio.toggleMute(),
+  onDialogueNext: () => advanceDialogue(),
+  onUPIError: () => audio.playError(),
+  onUPIPay: (vpa, amt) => handleUPIPayment(vpa, amt),
+  onPaySingleChallan: (id) => {
+    const ch = police.challans.find((x) => x.id === id);
+    if (!ch || ch.status === 'PAID') return;
+    if (state.bank < ch.fine) { audio.playError(); ui.showSoundbox('ബാലൻസ് കുറവാണ്!', 'Insufficient bank balance'); return; }
+    state.bank -= ch.fine;
+    police.payChallan(id);
+    if (police.unpaidCount() === 0) state.wanted = 0;
+    ui.setChallans(police.challans);
+    ui.addLedgerEntry('debit', `e-Challan ${ch.id}`, 'police.challan@palpay', ch.fine, `UTR${Date.now().toString().slice(-6)}`);
+    audio.playUPIChime(`Challan paid`);
+    ui.showSoundbox(`ഇ-ചലാൻ തീർത്തു!`, `Paid ₹${ch.fine} • ${ch.violation}`);
+    saveProgress();
+  },
+  onPayAllChallans: () => {
+    const total = police.unpaidTotal();
+    if (total <= 0) return;
+    if (state.bank < total) { audio.playError(); ui.showSoundbox('ബാലൻസ് കുറവാണ്!', 'Insufficient bank balance'); return; }
+    state.bank -= total;
+    police.payAll();
+    state.wanted = 0;
+    ui.setChallans(police.challans);
+    ui.addLedgerEntry('debit', 'All e-Challans Cleared', 'police.challan@palpay', total, `UTR${Date.now().toString().slice(-6)}`);
+    audio.playUPIChime(`All challans cleared`);
+    ui.showSoundbox(`എല്ലാ ചലാനും തീർത്തു!`, `Paid ₹${total} total`);
+    saveProgress();
+  },
+  onSetCustomPin: (pin) => {
+    ui.showSoundbox('GPS പിൻ സെറ്റ് ചെയ്തു!', 'Route pinned on Palakkad Map');
+    if (pin && !STORY_CHAPTERS[state.chapterIdx]) world.setBeaconTarget(pin);
+  },
+  onFastTravel: (town) => {
+    const target = state.vehicle ? state.vehicle.mesh.position : playerMesh.position;
+    target.set(town.x + 8, target.y, town.z + 8);
+    if (state.vehicle) state.vehicle.speed = 0;
+    ui.showDistrictBanner(town.ml, town.en);
+  },
+  onStartSideMission: (sm) => {
+    state.activeSideMission = sm;
+    world.setBeaconTarget(sm.target);
+    ui.showSoundbox(sm.titleMl, `Side Mission started: ${sm.titleEn}`);
+    audio.playMessagePing();
+  },
+  onGfxChange: (patch) => {
+    Object.assign(gfx, patch);
+    if (patch.timeOfDay !== undefined) { state.timeOfDay = patch.timeOfDay; updateDayNight(0, true); }
+    if (patch.weather !== undefined) { weather.setMode(patch.weather); updateDayNight(0, true); }
+    if (patch.quality !== undefined) applyQuality(patch.quality);
+    bloomPass.enabled = gfx.bloom && gfx.quality !== 'low';
+    gradingPass.uniforms.uEnabled.value = gfx.grading ? 1.0 : 0.0;
+    if (patch.reflections !== undefined) scene.environment = gfx.reflections ? currentEnvTex : null;
+  }
+});
+
+ui.hydrate({
+  ledger: existingSave?.ledger || [],
+  messages: existingSave?.messages || getDefaultSave().messages,
+  challans: existingSave?.challans || [],
+  hasSave: !!existingSave
+});
+
+function queueDialogue(lines) {
+  if (!lines?.length) return;
+  state.dialogueQueue.push(...lines);
+  if (!state.activeDialogue) advanceDialogue();
+}
+function advanceDialogue() {
+  state.activeDialogue = state.dialogueQueue.shift() || null;
+  ui.updateDialogue(state.activeDialogue);
+}
+function creditBank(amt, label, vpa = 'town.council@palpay') {
+  state.bank += amt;
+  const utr = `PLK${Math.floor(10000000 + Math.random() * 89999999)}`;
+  ui.addLedgerEntry('credit', label, vpa, amt, utr);
+  ui.showSoundbox(`₹${amt} ലഭിച്ചു!`, `Credited ₹${amt} to PalPay Bank`);
+  audio.playUPIChime(`${amt} rupees received on PalPay`);
+}
+
+function handleUPIPayment(vpa, amt) {
+  if (amt > state.bank) { audio.playError(); return { ok: false, msg: 'Insufficient Bank Balance!' }; }
+  state.bank -= amt;
+  state.txCount += 1;
+  const utr = `PLK${Math.floor(10000000 + Math.random() * 89999999)}`;
+  const contact = UPI_CONTACTS.find((c) => c.vpa === vpa);
+  if (contact) {
+    if (contact.category === 'food') { state.hp = Math.min(100, state.hp + 40); ui.showSoundbox(`ചായക്കട: ₹${amt}`, 'Chai & Pazhampori (+40 HP)'); }
+    else if (contact.category === 'fuel') { if (state.vehicle) state.vehicle.fuel = 100; state.nitro = 100; ui.showSoundbox('ഇന്ധനം നിറച്ചു!', 'Full fuel tank + boost!'); }
+    else if (contact.category === 'hospital') { state.hp = 100; ui.showSoundbox('ചികിത്സ പൂർത്തിയായി!', 'District Hospital: 100% HP restored'); }
+    else if (contact.category === 'repair') { if (state.vehicle) { state.vehicle.hp = 100; state.vehicle.heat = 0; } state.nitro = 100; ui.showSoundbox('റിപ്പയർ പൂർത്തിയായി!', 'Vehicle repaired & cooled!'); }
+    else if (contact.category === 'challan') { police.payAll(); state.wanted = 0; ui.setChallans(police.challans); ui.showSoundbox('ഇ-ചലാൻ തീർത്തു!', 'All fines cleared!'); }
+    else ui.showSoundbox(`₹${amt} അയച്ചു!`, `Paid to ${contact.nameEn}`);
+  }
+  audio.playUPIChime(`Payment of ${amt} rupees successful`);
+  const ch = STORY_CHAPTERS[state.chapterIdx];
+  if (ch && ch.triggerType === 'upi' && ch.triggerVpa === vpa) completeChapter(ch);
+  saveProgress();
+  return { ok: true, utr };
+}
+
+function completeChapter(ch) {
+  audio.playMissionComplete();
+  const finishNext = () => {
+    if (ch.reward) creditBank(ch.reward, `${ch.titleEn} Reward`);
+    if (typeof ch.onCompleteWanted === 'number') state.wanted = ch.onCompleteWanted;
+    if (ch.onCompleteFestival) { state.timeOfDay = 21.25; updateDayNight(0, true); }
+    if (ch.completeDialogue) queueDialogue(ch.completeDialogue);
+    state.chapterIdx += 1;
+    const next = STORY_CHAPTERS[state.chapterIdx];
+    if (next?.sms) {
+      ui.addMessage(next.sms.from, next.sms.text, formatClock12h(state.timeOfDay));
+      audio.playMessagePing();
+    }
+    if (!next) {
+      world.setBeaconTarget(null);
+      setTimeout(() => {
+        document.getElementById('end-cash').textContent = `₹${state.bank.toLocaleString('en-IN')}`;
+        document.getElementById('end-tx').textContent = state.txCount;
+        document.getElementById('ending-modal').classList.remove('hidden');
+      }, 3600);
+    } else {
+      world.setBeaconTarget(next.targetPos);
+    }
+    saveProgress();
+  };
+
+  if (ch.choice) {
+    state.paused = true;
+    ui.showChoiceModal(ch.choice, (opt) => {
+      state.choices[ch.id] = opt.id;
+      if (opt.cashDelta) state.bank = Math.max(0, state.bank + opt.cashDelta);
+      if (opt.wantedDelta) state.wanted = Math.max(0, Math.min(5, state.wanted + opt.wantedDelta));
+      ui.showSoundbox('തീരുമാനം രേഖപ്പെടുത്തി', opt.reply);
+      state.paused = false;
+      finishNext();
+    });
+  } else {
+    finishNext();
+  }
+}
+
+// =============================================================================
+// 5. DAY/NIGHT + WEATHER
+// =============================================================================
+function updateDayNight(dt, force = false) {
+  if (gfx.autoTime && state.started && !state.paused && !force) {
+    state.timeOfDay = (state.timeOfDay + dt / 16) % 24;
+  }
+  const dn = sampleDayNight(state.timeOfDay, weather.isWet());
+  state.currentDayLabel = dn.nameMl;
   skyMat.uniforms.uTopColor.value.copy(dn.top);
   skyMat.uniforms.uMidColor.value.copy(dn.mid);
   skyMat.uniforms.uHorizonColor.value.copy(dn.hor);
   skyMat.uniforms.uSunColor.value.copy(dn.sunCol);
   skyMat.uniforms.uSunDir.value.copy(dn.sunDir);
-  skyMat.uniforms.uSunStrength.value = dn.isDay ? 1.0 : 0.16;
+  skyMat.uniforms.uSunStrength.value = dn.isDay && !weather.isWet() ? 1.0 : 0.22;
   skyMat.uniforms.uStars.value = dn.stars;
-
   scene.fog.color.copy(dn.fog);
-  scene.fog.density = dn.fogD;
-
+  scene.fog.density = dn.fogD * weather.getFogMultiplier();
   hemiLight.intensity = dn.hemi;
   hemiLight.color.copy(dn.isDay ? new THREE.Color('#c7ddf5') : new THREE.Color('#5a78a8'));
-  sunLight.intensity = dn.sunInt;
+  sunLight.intensity = dn.sunInt * (weather.isWet() ? 0.52 : 1.0);
   sunLight.color.copy(dn.sunCol);
   playerFill.intensity = 0.25 + dn.lampLit * 2.1;
-
-  if (!gfx.manualExposureOverride) {
-    gradingPass.uniforms.uExposure.value = dn.exposure;
-    gradingPass.uniforms.uSaturation.value = dn.sat;
-  } else {
-    gradingPass.uniforms.uExposure.value = gfx.exposure;
-    gradingPass.uniforms.uSaturation.value = gfx.saturation;
-  }
+  gradingPass.uniforms.uExposure.value = dn.exposure;
+  gradingPass.uniforms.uSaturation.value = dn.sat;
   gradingPass.uniforms.uTemperature.value = dn.temp;
-
   world.applyDayNight(dn);
-  vehicles.forEach((v) => {
-    v.beams.forEach((b) => {
-      b.visible = dn.lampLit > 0.18;
-      b.material.opacity = 0.12 * dn.lampLit;
-    });
-  });
-
-  // Dynamically swap PMREM environment reflection sky between Day / Golden / Dusk!
-  const period = gfx.monsoon ? 'monsoon' : (state.timeOfDay >= 7.2 && state.timeOfDay <= 16.4) ? 'day' : (state.timeOfDay > 16.4 && state.timeOfDay <= 18.4) ? 'golden' : 'dusk';
+  vehicles.forEach((v) => v.beams.forEach((b) => { b.visible = dn.lampLit > 0.18 || weather.isWet(); b.material.opacity = 0.13 * Math.max(dn.lampLit, weather.isWet() ? 0.55 : 0); }));
+  const period = weather.isWet() ? 'monsoon' : (state.timeOfDay >= 7.2 && state.timeOfDay <= 16.4) ? 'day' : (state.timeOfDay > 16.4 && state.timeOfDay <= 18.4) ? 'golden' : 'dusk';
   if (period !== state.lastEnvPeriod && gfx.reflections) {
     state.lastEnvPeriod = period;
     const nextEnv = createSkyEnvironment(renderer, period);
@@ -190,199 +417,55 @@ function updateDayNight(dt, force = false) {
 }
 
 // =============================================================================
-// 4. UI & STORY CALLBACKS
+// 6. RIDER POSE, INTERACTIONS, CRASHES & INPUT
 // =============================================================================
-const ui = new PalakkadUI({
-  onStart: () => {
-    audio.init();
-    state.started = true;
-    document.getElementById('title-screen').classList.add('hidden');
-    document.getElementById('hud').classList.remove('hidden');
-    world.setBeaconTarget(STORY_CHAPTERS[0].targetPos);
-    queueDialogue(STORY_CHAPTERS[0].introDialogue);
-  },
-  onToggleMute: () => audio.toggleMute(),
-  onDialogueNext: () => advanceDialogue(),
-  onUPIError: () => audio.playError(),
-  onUPIPay: (vpa, amt) => handleUPIPayment(vpa, amt),
-  onSetCustomPin: (pin) => {
-    ui.showSoundbox('GPS പിൻ സെറ്റ് ചെയ്തു!', `Route pinned on Palakkad Map`);
-    if (pin && !STORY_CHAPTERS[state.chapterIdx]) world.setBeaconTarget(pin);
-  },
-  onFastTravel: (town) => {
-    const target = state.vehicle ? state.vehicle.mesh.position : playerMesh.position;
-    target.set(town.x + 8, target.y, town.z + 8);
-    if (state.vehicle) state.vehicle.speed = 0;
-    ui.showDistrictBanner(town.ml, town.en);
-  },
-  onGfxChange: (patch) => {
-    Object.assign(gfx, patch);
-    if (patch.timeOfDay !== undefined) {
-      state.timeOfDay = patch.timeOfDay;
-      gfx.manualExposureOverride = false;
-      updateDayNight(0, true);
-    }
-    if (patch.monsoon !== undefined) updateDayNight(0, true);
-    if (patch.exposure !== undefined || patch.saturation !== undefined) {
-      gfx.manualExposureOverride = true;
-    }
-    bloomPass.enabled = gfx.bloom;
-    bloomPass.strength = gfx.bloomStrength;
-    gradingPass.uniforms.uEnabled.value = gfx.grading ? 1.0 : 0.0;
-    if (patch.reflections !== undefined) {
-      scene.environment = gfx.reflections ? currentEnvTex : null;
-    }
-  }
-});
-
-function queueDialogue(lines) {
-  if (!lines || !lines.length) return;
-  state.dialogueQueue.push(...lines);
-  if (!state.activeDialogue) advanceDialogue();
-}
-function advanceDialogue() {
-  state.activeDialogue = state.dialogueQueue.shift() || null;
-  ui.updateDialogue(state.activeDialogue);
-}
-function creditCash(amt, label, vpa = 'town.council@palpay') {
-  state.cash += amt;
-  const utr = `PLK${Math.floor(10000000 + Math.random() * 89999999)}`;
-  ui.addLedgerEntry('credit', label, vpa, amt, utr);
-  ui.showSoundbox(`₹${amt} ലഭിച്ചു!`, `Credited ₹${amt} via PalPay Soundbox`);
-  audio.playUPIChime(`${amt} rupees received on PalPay`);
-}
-function handleUPIPayment(vpa, amt) {
-  if (amt > state.cash) {
-    audio.playError();
-    return { ok: false, msg: 'Insufficient PalPay balance!' };
-  }
-  state.cash -= amt;
-  state.txCount += 1;
-  const utr = `PLK${Math.floor(10000000 + Math.random() * 89999999)}`;
-  const contact = UPI_CONTACTS.find((c) => c.vpa === vpa);
-  if (contact) {
-    if (contact.category === 'food') {
-      state.hp = Math.min(100, state.hp + 40);
-      ui.showSoundbox(`ചായക്കട: ₹${amt} അടച്ചു!`, `Chai & Pazhampori served (+40 HP)`);
-    } else if (contact.category === 'repair') {
-      if (state.vehicle) state.vehicle.hp = 100;
-      state.nitro = 100;
-      ui.showSoundbox(`സർവീസ് പൂർത്തിയായി!`, `Full repair & nitro boost!`);
-    } else if (contact.category === 'challan') {
-      state.wanted = 0;
-      ui.showSoundbox(`ഇ-ചലാൻ തീർത്തു!`, `Police Wanted Level cleared!`);
-    } else {
-      ui.showSoundbox(`₹${amt} അയച്ചു!`, `Paid to ${contact.nameEn}`);
-    }
-  } else {
-    ui.showSoundbox(`₹${amt} അയച്ചു!`, `Paid to ${vpa}`);
-  }
-  audio.playUPIChime(`Payment of ${amt} rupees successful`);
-  const ch = STORY_CHAPTERS[state.chapterIdx];
-  if (ch && ch.triggerType === 'upi' && ch.triggerVpa === vpa) completeChapter(ch);
-  return { ok: true, utr };
-}
-function completeChapter(ch) {
-  audio.playMissionComplete();
-  if (ch.reward) setTimeout(() => creditCash(ch.reward, `${ch.titleEn} Reward`), 900);
-  if (typeof ch.onCompleteWanted === 'number') state.wanted = ch.onCompleteWanted;
-  if (ch.onCompleteFestival) {
-    state.timeOfDay = 21.25;
-    updateDayNight(0, true);
-  }
-  if (ch.completeDialogue) queueDialogue(ch.completeDialogue);
-  state.chapterIdx += 1;
-  if (state.chapterIdx >= STORY_CHAPTERS.length) {
-    state.storyComplete = true;
-    world.setBeaconTarget(null);
-    setTimeout(() => {
-      document.getElementById('end-cash').textContent = `₹${state.cash.toLocaleString('en-IN')}`;
-      document.getElementById('end-tx').textContent = state.txCount;
-      document.getElementById('ending-modal').classList.remove('hidden');
-    }, 4200);
-  } else {
-    world.setBeaconTarget(STORY_CHAPTERS[state.chapterIdx].targetPos);
-  }
-}
-
-// =============================================================================
-// 5. SEATED RIDER POSE (KEEPS ARJUN 100% VISIBLE ON BIKE, AUTO, SEDAN, BUS!)
-// =============================================================================
-function posePlayerOnVehicle(v, steerInput = 0) {
+function posePlayerOnVehicle(v, steer = 0) {
   const { bodyRoot, legL, legR, armL, armR } = playerMesh.userData;
   playerMesh.visible = true;
   if (v.type === 'bullet') {
-    playerMesh.position.set(0, 0.24, -0.34);
-    playerMesh.rotation.set(0, 0, steerInput * 0.08);
+    playerMesh.position.set(0, 0.24, -0.34); playerMesh.rotation.set(0, 0, steer * 0.08);
     if (bodyRoot) bodyRoot.rotation.x = 0.22;
-    legL.rotation.set(-0.95, 0, 0.34);
-    legR.rotation.set(-0.95, 0, -0.34);
-    armL.rotation.set(-1.18, 0, -0.18);
-    armR.rotation.set(-1.18, 0, 0.18);
+    legL.rotation.set(-0.95, 0, 0.34); legR.rotation.set(-0.95, 0, -0.34);
+    armL.rotation.set(-1.18, 0, -0.18); armR.rotation.set(-1.18, 0, 0.18);
   } else if (v.type === 'auto') {
-    playerMesh.position.set(0, 0.18, 0.38);
-    playerMesh.rotation.set(0, 0, 0);
+    playerMesh.position.set(0, 0.18, 0.38); playerMesh.rotation.set(0, 0, 0);
     if (bodyRoot) bodyRoot.rotation.x = 0.08;
-    legL.rotation.set(-1.25, 0, 0.14);
-    legR.rotation.set(-1.25, 0, -0.14);
-    armL.rotation.set(-1.12, 0, -0.12);
-    armR.rotation.set(-1.12, 0, 0.12);
-  } else if (v.type === 'bus') {
-    playerMesh.position.set(0.55, 1.38, 3.35);
-    playerMesh.rotation.set(0, 0, 0);
+    legL.rotation.set(-1.25, 0, 0.14); legR.rotation.set(-1.25, 0, -0.14);
+    armL.rotation.set(-1.12, 0, -0.12); armR.rotation.set(-1.12, 0, 0.12);
+  } else if (v.type === 'bus' || v.type === 'truck') {
+    playerMesh.position.set(0.55, 1.38, v.type === 'bus' ? 3.35 : 2.9); playerMesh.rotation.set(0, 0, 0);
     if (bodyRoot) bodyRoot.rotation.x = 0;
-    legL.rotation.set(-1.2, 0, 0.08);
-    legR.rotation.set(-1.2, 0, -0.08);
-    armL.rotation.set(-0.95, 0, -0.1);
-    armR.rotation.set(-0.95, 0, 0.1);
+    legL.rotation.set(-1.2, 0, 0.08); legR.rotation.set(-1.2, 0, -0.08);
+    armL.rotation.set(-0.95, 0, -0.1); armR.rotation.set(-0.95, 0, 0.1);
   } else {
-    playerMesh.position.set(0.36, 0.28, 0.12);
-    playerMesh.rotation.set(0, 0, 0);
+    playerMesh.position.set(0.36, 0.28, 0.12); playerMesh.rotation.set(0, 0, 0);
     if (bodyRoot) bodyRoot.rotation.x = 0;
-    legL.rotation.set(-1.25, 0, 0.06);
-    legR.rotation.set(-1.25, 0, -0.06);
-    armL.rotation.set(-1.05, 0, -0.12);
-    armR.rotation.set(-1.05, 0, 0.12);
+    legL.rotation.set(-1.25, 0, 0.06); legR.rotation.set(-1.25, 0, -0.06);
+    armL.rotation.set(-1.05, 0, -0.12); armR.rotation.set(-1.05, 0, 0.12);
   }
 }
-
 function resetStandingPose() {
   const { bodyRoot, legL, legR, armL, armR } = playerMesh.userData;
   playerMesh.rotation.set(0, state.heading, 0);
   if (bodyRoot) { bodyRoot.rotation.x = 0; bodyRoot.position.y = 0; }
-  legL.rotation.set(0, 0, 0); legR.rotation.set(0, 0, 0);
-  armL.rotation.set(0, 0, 0); armR.rotation.set(0, 0, 0);
+  legL.rotation.set(0, 0, 0); legR.rotation.set(0, 0, 0); armL.rotation.set(0, 0, 0); armR.rotation.set(0, 0, 0);
   playerMesh.visible = true;
 }
 
-// =============================================================================
-// 6. INPUT HANDLING
-// =============================================================================
 const keys = {};
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
-  if (!state.started) {
-    if (e.code === 'Enter' || e.code === 'Space') document.getElementById('btn-play').click();
-    return;
-  }
+  if (!state.started) { if (e.code === 'Enter' || e.code === 'Space') document.getElementById('btn-play').click(); return; }
+  if (e.code === 'Escape') { ui.togglePause(); return; }
   if (e.code === 'Enter' && state.activeDialogue) { advanceDialogue(); return; }
   if (e.code === 'KeyU' || e.code === 'Tab') ui.toggleUPI();
   else if (e.code === 'KeyP') ui.toggleMap();
   else if (e.code === 'KeyG') ui.toggleGfx();
-  else if (e.code === 'KeyC') state.camMode = (state.camMode + 1) % 2;
-  else if (e.code === 'KeyM') {
-    const muted = audio.toggleMute();
-    document.getElementById('hud-audio-icon').textContent = muted ? '🔇' : '🔊';
-  } else if (e.code === 'KeyH') {
-    audio.playHorn(state.vehicle ? state.vehicle.type : 'auto');
-    const origin = state.vehicle ? state.vehicle.mesh.position : playerMesh.position;
-    npcs.forEach((n) => {
-      if (n.speed > 0 && n.mesh.position.distanceTo(origin) < 12) n.mesh.position.y = 0.65;
-    });
-  } else if (e.code === 'KeyF' || e.code === 'KeyE') {
-    handleInteract();
-  }
+  else if (e.code === 'KeyC') state.camMode = (state.camMode + 1) % 3; // TP -> Wide -> First-Person Cockpit!
+  else if (e.code === 'KeyM') { const muted = audio.toggleMute(); document.getElementById('hud-audio-icon').textContent = muted ? '🔇' : '🔊'; }
+  else if (e.code === 'KeyH') audio.playHorn(state.vehicle ? state.vehicle.type : 'auto');
+  else if (e.code === 'KeyF' || e.code === 'KeyE') handleInteract();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -396,6 +479,7 @@ document.querySelectorAll('.tbtn').forEach((btn) => {
   } else if (act) {
     btn.addEventListener('click', () => {
       if (act === 'enter') handleInteract();
+      if (act === 'cam') state.camMode = (state.camMode + 1) % 3;
       if (act === 'horn') audio.playHorn(state.vehicle ? state.vehicle.type : 'auto');
       if (act === 'upi') ui.toggleUPI();
     });
@@ -404,59 +488,62 @@ document.querySelectorAll('.tbtn').forEach((btn) => {
 
 function findNearestVehicle(pos, maxDist = 5.6) {
   let best = null, bestD = maxDist;
-  for (const v of vehicles) {
-    const d = v.mesh.position.distanceTo(pos);
-    if (d < bestD) { best = v; bestD = d; }
-  }
+  for (const v of vehicles) { const d = v.mesh.position.distanceTo(pos); if (d < bestD) { best = v; bestD = d; } }
   return best;
 }
-function findNearestUPIStall(pos, maxDist = 14) {
-  for (const c of UPI_CONTACTS) {
-    if (c.pos && Math.hypot(c.pos.x - pos.x, c.pos.z - pos.z) < maxDist) return c;
-  }
+function findNearestInteract(pos, maxDist = 13) {
+  for (const it of INTERACTABLES) { if (Math.hypot(it.x - pos.x, it.z - pos.z) < maxDist) return it; }
   return null;
 }
+
 function handleInteract() {
   if (state.vehicle) {
     const v = state.vehicle;
-    const exitX = v.mesh.position.x + Math.cos(v.mesh.rotation.y) * (v.type === 'bullet' ? 1.8 : 2.6);
-    const exitZ = v.mesh.position.z - Math.sin(v.mesh.rotation.y) * (v.type === 'bullet' ? 1.8 : 2.6);
-    scene.add(playerMesh);
-    playerMesh.position.set(exitX, 0.08, exitZ);
-    state.heading = v.mesh.rotation.y;
-    resetStandingPose();
-    v.speed = 0;
-    state.vehicle = null;
+    const ex = v.mesh.position.x + Math.cos(v.mesh.rotation.y) * (v.type === 'bullet' ? 1.8 : 2.6);
+    const ez = v.mesh.position.z - Math.sin(v.mesh.rotation.y) * (v.type === 'bullet' ? 1.8 : 2.6);
+    scene.add(playerMesh); playerMesh.position.set(ex, 0.08, ez);
+    state.heading = v.mesh.rotation.y; resetStandingPose(); v.speed = 0; state.vehicle = null;
     return;
   }
-  const nearVeh = findNearestVehicle(playerMesh.position, 5.6);
-  if (nearVeh) {
-    nearVeh.isAI = false;
-    state.vehicle = nearVeh;
-    nearVeh.mesh.add(playerMesh);
-    posePlayerOnVehicle(nearVeh, 0);
-    state.heading = nearVeh.mesh.rotation.y;
-    audio.playHorn(nearVeh.type);
-    return;
+  const nv = findNearestVehicle(playerMesh.position, 5.6);
+  if (nv) {
+    nv.isAI = false; state.vehicle = nv; nv.mesh.add(playerMesh); posePlayerOnVehicle(nv, 0);
+    state.heading = nv.mesh.rotation.y; audio.playHorn(nv.type); return;
   }
-  const nearStall = findNearestUPIStall(playerMesh.position, 14);
-  if (nearStall) {
-    ui.selectUPIContact(nearStall.vpa);
+  const it = findNearestInteract(playerMesh.position, 13);
+  if (!it) return;
+  if (it.type === 'atm') {
+    ui.showInteractModal('പാലക്കാട് ATM', `Bank: ₹${state.bank} • Cash: ₹${state.cash}`, [
+      { label: 'Withdraw ₹200 Cash', action: () => { if (state.bank >= 200) { state.bank -= 200; state.cash += 200; ui.showSoundbox('₹200 പിൻവലിച്ചു', 'Withdrew ₹200 cash'); saveProgress(); } } },
+      { label: 'Deposit ₹200 to Bank', action: () => { if (state.cash >= 200) { state.cash -= 200; state.bank += 200; ui.showSoundbox('₹200 നിക്ഷേപിച്ചു', 'Deposited ₹200 to PalPay Bank'); saveProgress(); } } }
+    ]);
+  } else if (it.type === 'safehouse') {
+    ui.showInteractModal('സേഫ്ഹൗസ് • Safehouse', 'Save progress, heal, or change Arjun’s outfit', [
+      { label: 'Save Game Now', action: () => { saveProgress(); ui.showSoundbox('സേവ് ചെയ്തു!', 'Safehouse game saved!'); } },
+      { label: 'Rest & Heal (100% HP)', action: () => { state.hp = 100; ui.showSoundbox('വിശ്രമം പൂർത്തിയായി', 'Health restored to 100%'); } },
+      { label: 'Outfit: Casual Teal Shirt', action: () => applyOutfit('casual') },
+      { label: 'Outfit: Festival Kasavu Cream', action: () => applyOutfit('kasavu') },
+      { label: 'Outfit: Night Slate Hoodie', action: () => applyOutfit('night') }
+    ]);
+  } else if (it.vpa) {
+    ui.selectUPIContact(it.vpa);
     ui.toggleUPI(true);
   }
 }
 
-// Trigger juicy crash feedback (sparks, debris, smoke, camera shake, flash, crunch SFX!)
-function triggerCrashImpact(pos, intensity) {
+function triggerCrashImpact(pos, intensity, hitPolice = false) {
   if (state.crashCooldown > 0) return;
   state.crashCooldown = 0.22;
   const k = Math.max(0.25, Math.min(1.6, intensity));
-  vfx.emitCrash(pos, k);
-  audio.playCrash(k);
+  vfx.emitCrash(pos, k); audio.playCrash(k);
   state.camShake = Math.max(state.camShake, 0.35 + k * 0.55);
   const flash = document.getElementById('damage-flash');
   flash.style.opacity = String(Math.min(0.65, 0.22 + k * 0.35));
   setTimeout(() => { flash.style.opacity = '0'; }, 130);
+  if (k > 0.65 || hitPolice) {
+    const ch = police.reportCrash(nearestDistrictName(pos), state.vehicle, state.timeOfDay, hitPolice);
+    if (ch) { ui.setChallans(police.challans); ui.showSoundbox(`ഇ-ചലാൻ ₹${ch.fine}`, ch.violation); }
+  }
 }
 
 function resolveCollisions(pos, radius) {
@@ -477,7 +564,6 @@ function resolveCollisions(pos, radius) {
   return false;
 }
 
-// Real vehicle-to-vehicle crash detection & impulse bounce!
 function resolveVehicleCrash(playerVeh) {
   for (const other of vehicles) {
     if (other === playerVeh) continue;
@@ -486,49 +572,35 @@ function resolveVehicleCrash(playerVeh) {
     const minDist = playerVeh.specs.radius + other.specs.radius;
     const distSq = dx * dx + dz * dz;
     if (distSq < minDist * minDist && distSq > 0.001) {
-      const dist = Math.sqrt(distSq);
-      const nx = dx / dist, nz = dz / dist;
+      const dist = Math.sqrt(distSq), nx = dx / dist, nz = dz / dist;
       const overlap = minDist - dist;
-      // Separate both vehicles realistically!
-      playerVeh.mesh.position.x += nx * overlap * 0.58;
-      playerVeh.mesh.position.z += nz * overlap * 0.58;
-      other.mesh.position.x -= nx * overlap * 0.42;
-      other.mesh.position.z -= nz * overlap * 0.42;
-
+      const m1 = playerVeh.specs.mass || 1.2, m2 = other.specs.mass || 1.2;
+      const totalM = m1 + m2;
+      playerVeh.mesh.position.x += nx * overlap * (m2 / totalM);
+      playerVeh.mesh.position.z += nz * overlap * (m2 / totalM);
+      other.mesh.position.x -= nx * overlap * (m1 / totalM);
+      other.mesh.position.z -= nz * overlap * (m1 / totalM);
       const impact = Math.abs(playerVeh.speed) / 14;
       if (impact > 0.22) {
-        const hitPos = new THREE.Vector3(
-          (playerVeh.mesh.position.x + other.mesh.position.x) * 0.5,
-          0.9,
-          (playerVeh.mesh.position.z + other.mesh.position.z) * 0.5
-        );
-        triggerCrashImpact(hitPos, impact);
-        playerVeh.hp = Math.max(8, playerVeh.hp - Math.round(6 + impact * 12));
-        // Knock/spin other vehicle visibly!
+        triggerCrashImpact(new THREE.Vector3((playerVeh.mesh.position.x + other.mesh.position.x) * 0.5, 0.9, (playerVeh.mesh.position.z + other.mesh.position.z) * 0.5), impact, other.isPolice);
+        playerVeh.hp = Math.max(8, playerVeh.hp - Math.round((6 + impact * 12) * (m2 / m1 * 0.5 + 0.5)));
         other.mesh.rotation.y += (Math.random() > 0.5 ? 1 : -1) * Math.min(0.45, impact * 0.28);
-        playerVeh.speed *= -0.35;
+        playerVeh.speed *= -0.32;
         if (other.isPolice) state.wanted = Math.min(5, Math.max(state.wanted, 2));
-      } else {
-        playerVeh.speed *= -0.15;
-      }
+      } else playerVeh.speed *= -0.15;
     }
   }
 }
 
-// Project active checkpoint into 2D screen space for GTA-style floating waypoint marker!
 const wpProj = new THREE.Vector3();
 function updateScreenWaypoint(target) {
   const el = document.getElementById('screen-waypoint');
   if (!target || !state.started) { el.classList.add('hidden'); return; }
-  wpProj.set(target.x, 8.5, target.z);
-  wpProj.project(camera);
+  wpProj.set(target.x, 8.5, target.z); wpProj.project(camera);
   if (wpProj.z > 1) { el.classList.add('hidden'); return; }
-  const sx = (wpProj.x * 0.5 + 0.5) * window.innerWidth;
-  const sy = (-wpProj.y * 0.5 + 0.5) * window.innerHeight;
-  const clampedX = Math.max(36, Math.min(window.innerWidth - 36, sx));
-  const clampedY = Math.max(76, Math.min(window.innerHeight - 60, sy));
-  el.style.left = `${clampedX}px`;
-  el.style.top = `${clampedY}px`;
+  const sx = (wpProj.x * 0.5 + 0.5) * window.innerWidth, sy = (-wpProj.y * 0.5 + 0.5) * window.innerHeight;
+  el.style.left = `${Math.max(36, Math.min(window.innerWidth - 36, sx))}px`;
+  el.style.top = `${Math.max(76, Math.min(window.innerHeight - 60, sy))}px`;
   const activePos = state.vehicle ? state.vehicle.mesh.position : playerMesh.position;
   document.getElementById('sw-dist').textContent = `${Math.round(Math.hypot(target.x - activePos.x, target.z - activePos.z) * 10)}m`;
   el.classList.remove('hidden');
@@ -537,8 +609,7 @@ function updateScreenWaypoint(target) {
 // =============================================================================
 // 7. MAIN SIMULATION LOOP
 // =============================================================================
-let prevTime = performance.now();
-let fpsAcc = 0, fpsFrames = 0, walkPhase = 0;
+let prevTime = performance.now(), fpsAcc = 0, fpsFrames = 0, walkPhase = 0;
 const camTarget = new THREE.Vector3(), camDesired = new THREE.Vector3();
 
 function animate(now) {
@@ -550,23 +621,27 @@ function animate(now) {
   state.camShake = Math.max(0, state.camShake - dt * 2.4);
 
   fpsAcc += dt; fpsFrames++;
-  if (fpsAcc >= 0.45) { state.fps = Math.round(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }
+  if (fpsAcc >= 0.5) {
+    state.fps = Math.round(fpsFrames / fpsAcc);
+    fpsAcc = 0; fpsFrames = 0;
+  }
 
   skyMat.uniforms.uTime.value = elapsed;
   const dn = updateDayNight(dt);
   world.update(elapsed, dt, gfx);
   vfx.update(dt);
 
-  // Title screen: bright crisp sunlit morning shot straight down Sultanpet avenue!
   if (!state.started) {
     const sway = Math.sin(elapsed * 0.22) * 1.4;
     camera.position.set(38.2 + sway, 4.0 + Math.sin(elapsed * 0.18) * 0.2, 29.5);
     camera.lookAt(43.2 + sway * 0.3, 4.8, -12);
     sunLight.position.set(40 + dn.sunDir.x * 160, dn.sunDir.y * 160, dn.sunDir.z * 160);
     sunLight.target.position.set(40, 0, 0);
-    renderer.info.reset();
-    composer.render();
-    return;
+    renderer.info.reset(); composer.render(); return;
+  }
+
+  if (state.paused) {
+    renderer.info.reset(); composer.render(); return;
   }
 
   const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
@@ -576,62 +651,76 @@ function animate(now) {
 
   let activePos = playerMesh.position;
   if (state.vehicle) {
-    const v = state.vehicle;
-    const sp = v.specs;
-    const isBoost = boost && state.nitro > 1 && fwd > 0;
+    const v = state.vehicle, sp = v.specs;
+    const wetGrip = weather.isWet() ? 0.82 : 1.0;
+    const dmgFactor = 0.65 + 0.35 * (v.hp / 100);
+    const hasFuel = v.fuel > 0.2;
+    const isBoost = hasFuel && boost && state.nitro > 1 && fwd > 0;
     state.nitro = isBoost ? Math.max(0, state.nitro - dt * 26) : Math.min(100, state.nitro + dt * 15);
-    const maxSpd = sp.maxSpeed * (isBoost ? 1.55 : 1.0);
-    if (fwd !== 0) v.speed += fwd * sp.accel * (isBoost ? 1.55 : 1.0) * dt;
-    else v.speed *= Math.pow(0.18, dt);
+
+    if (fwd !== 0 && hasFuel) {
+      v.fuel = Math.max(0, v.fuel - dt * sp.fuelBurn * (isBoost ? 1.8 : 1.0));
+      v.speed += fwd * sp.accel * dmgFactor * (isBoost ? 1.55 : 1.0) * dt;
+    } else {
+      v.speed *= Math.pow(hasFuel ? 0.22 : 0.4, dt);
+    }
     if (drift) v.speed *= Math.pow(0.28, dt);
+    const maxSpd = sp.maxSpeed * dmgFactor * (isBoost ? 1.5 : 1.0);
     v.speed = Math.max(-maxSpd * 0.42, Math.min(maxSpd, v.speed));
 
+    // Gear shift blip!
+    const newGear = Math.floor(Math.abs(v.speed) / 8);
+    if (newGear !== state.gearStep && Math.abs(v.speed) > 4) { state.gearStep = newGear; audio.playGearShift(); }
+
     const speedFactor = Math.min(1, Math.abs(v.speed) / 4.5);
-    const dirSign = v.speed >= 0 ? 1 : -1;
-    v.mesh.rotation.y += turn * sp.turnRate * (drift ? 1.42 : 1.0) * speedFactor * dirSign * dt;
+    v.mesh.rotation.y += turn * sp.turnRate * wetGrip * (drift ? 1.45 : 1.0) * speedFactor * (v.speed >= 0 ? 1 : -1) * dt;
     v.mesh.position.x += Math.sin(v.mesh.rotation.y) * v.speed * dt;
     v.mesh.position.z += Math.cos(v.mesh.rotation.y) * v.speed * dt;
 
-    // Wall collision -> sparks, debris, crunch audio, camera shake & HP dent!
+    // Suspension pitch/roll feel!
+    const targetPitch = -fwd * 0.032 * (v.type === 'bullet' ? 1.5 : 1.0);
+    const targetRoll = -turn * (v.type === 'bullet' ? 0.26 : 0.055) * speedFactor;
+    v.mesh.rotation.x = THREE.MathUtils.lerp(v.mesh.rotation.x, targetPitch, dt * 8);
+    v.mesh.rotation.z = THREE.MathUtils.lerp(v.mesh.rotation.z, targetRoll, dt * 8);
+
     if (resolveCollisions(v.mesh.position, sp.radius)) {
       const impact = Math.abs(v.speed) / 14;
-      if (impact > 0.28) {
-        triggerCrashImpact(v.mesh.position, impact);
-        v.hp = Math.max(8, v.hp - Math.round(5 + impact * 10));
-      }
+      if (impact > 0.28) { triggerCrashImpact(v.mesh.position, impact, false); v.hp = Math.max(8, v.hp - Math.round(5 + impact * 10)); }
       v.speed *= -0.34;
     }
-
-    // Vehicle-to-Vehicle real crashes!
     resolveVehicleCrash(v);
 
-    // Tire skid marks & drift smoke + tire screech audio!
+    // Drift skid marks + tire smoke
     state.skidTimer -= dt;
-    if ((drift || Math.abs(turn) > 0.5) && Math.abs(v.speed) > 10 && state.skidTimer <= 0) {
-      state.skidTimer = 0.05;
-      if (drift) {
-        audio.playScreech();
-        vfx.emitSkid(v.mesh.position, v.mesh.rotation.y, 0.72);
-        vfx.emitSkid(v.mesh.position, v.mesh.rotation.y, -0.72);
-        vfx.emitSmoke(v.mesh.position.x, 0.35, v.mesh.position.z, 0xd8dce0, 0.75, 0.34);
-      }
+    if (drift && Math.abs(v.speed) > 9 && state.skidTimer <= 0) {
+      state.skidTimer = 0.05; audio.playScreech();
+      vfx.emitSkid(v.mesh.position, v.mesh.rotation.y, 0.72);
+      vfx.emitSkid(v.mesh.position, v.mesh.rotation.y, -0.72);
+      vfx.emitSmoke(v.mesh.position.x, 0.35, v.mesh.position.z, 0xd8dce0, 0.75, 0.34);
     }
 
-    // Engine damage smoke rising from hood when HP drops below 50%!
+    // Engine damage smoke
     state.smokeTimer -= dt;
     if (v.hp < 50 && state.smokeTimer <= 0) {
       state.smokeTimer = v.hp < 25 ? 0.08 : 0.18;
-      const hx = v.mesh.position.x + Math.sin(v.mesh.rotation.y) * 1.4;
-      const hz = v.mesh.position.z + Math.cos(v.mesh.rotation.y) * 1.4;
-      vfx.emitSmoke(hx, 1.2, hz, v.hp < 25 ? 0x262626 : 0xb8bec6, 1.0, v.hp < 25 ? 0.56 : 0.34);
+      vfx.emitSmoke(v.mesh.position.x + Math.sin(v.mesh.rotation.y) * 1.4, 1.2, v.mesh.position.z + Math.cos(v.mesh.rotation.y) * 1.4, v.hp < 25 ? 0x262626 : 0xb8bec6, 1.0, v.hp < 25 ? 0.56 : 0.34);
     }
 
-    if (v.type === 'bullet') {
-      v.mesh.rotation.z = THREE.MathUtils.lerp(v.mesh.rotation.z, -turn * 0.24 * speedFactor, dt * 8);
-    }
     posePlayerOnVehicle(v, turn);
     state.heading = v.mesh.rotation.y;
     activePos = v.mesh.position;
+
+    // Live Police Traffic Rule Violations (Overspeeding / Red Signal)
+    const chTicket = police.tick(dt, {
+      vehicle: v, pos: activePos, districtName: nearestDistrictName(activePos),
+      timeOfDay: state.timeOfDay, signalIsRed: (elapsed % 12) >= 7.8
+    });
+    if (chTicket) {
+      ui.setChallans(police.challans);
+      ui.showSoundbox(`ഇ-ചലാൻ ₹${chTicket.fine}`, chTicket.violation);
+      audio.playMessagePing();
+      state.wanted = Math.min(5, Math.max(state.wanted, 1));
+    }
   } else {
     state.nitro = Math.min(100, state.nitro + dt * 18);
     state.footSpeed = (boost ? 12.8 : 7.8) * Math.abs(fwd);
@@ -643,28 +732,37 @@ function animate(now) {
       resolveCollisions(playerMesh.position, 0.7);
       walkPhase += dt * (boost ? 13 : 8.5);
     } else walkPhase = 0;
-
     const { bodyRoot, legL, legR, armL, armR } = playerMesh.userData;
-    legL.rotation.x = Math.sin(walkPhase) * 0.62;
-    legR.rotation.x = -Math.sin(walkPhase) * 0.62;
-    armL.rotation.x = -Math.sin(walkPhase) * 0.48;
-    armR.rotation.x = Math.sin(walkPhase) * 0.48;
+    legL.rotation.x = Math.sin(walkPhase) * 0.62; legR.rotation.x = -Math.sin(walkPhase) * 0.62;
+    armL.rotation.x = -Math.sin(walkPhase) * 0.48; armR.rotation.x = Math.sin(walkPhase) * 0.48;
     if (bodyRoot) bodyRoot.position.y = fwd !== 0 ? Math.abs(Math.sin(walkPhase)) * 0.055 : Math.sin(elapsed * 2.2) * 0.012;
     state.heading = playerMesh.rotation.y;
     activePos = playerMesh.position;
   }
 
-  // Keep directional SUN SHADOW FRUSTUM locked onto the player so shadows NEVER vanish anywhere in Palakkad!
+  // Player-tracking directional sun shadow frustum + weather update
   sunLight.position.set(activePos.x + dn.sunDir.x * 165, dn.sunDir.y * 165, activePos.z + dn.sunDir.z * 165);
   sunLight.target.position.set(activePos.x, 0, activePos.z);
   playerFill.position.set(activePos.x, activePos.y + 3.2, activePos.z);
+  weather.update(dt, activePos, () => audio.playThunder());
 
   district.update(elapsed, activePos, (cp) => {
     audio.playMissionComplete();
-    creditCash(cp.reward, `${cp.en} Checkpoint`, 'palakkad.tour@palpay');
+    creditBank(cp.reward, `${cp.en} Checkpoint`, 'palakkad.tour@palpay');
+    saveProgress();
   });
 
-  // AI Traffic & Kerala Police Interceptors
+  // Side Mission Completion
+  if (state.activeSideMission && Math.hypot(state.activeSideMission.target.x - activePos.x, state.activeSideMission.target.z - activePos.z) < 12) {
+    const sm = state.activeSideMission;
+    state.activeSideMission = null;
+    audio.playMissionComplete();
+    creditBank(sm.reward, sm.titleEn, 'palakkad.jobs@palpay');
+    world.setBeaconTarget(STORY_CHAPTERS[state.chapterIdx]?.targetPos || null);
+    saveProgress();
+  }
+
+  // AI Traffic & Police Interceptors
   vehicles.forEach((v) => {
     if (v === state.vehicle || !v.isAI) return;
     if (v.isPolice) {
@@ -680,14 +778,11 @@ function animate(now) {
           v.mesh.position.x += Math.sin(targetAng) * pSpd * dt;
           v.mesh.position.z += Math.cos(targetAng) * pSpd * dt;
           resolveCollisions(v.mesh.position, 2.1);
-        } else {
-          state.hp = Math.max(10, state.hp - dt * 10);
-          triggerCrashImpact(activePos, 0.5);
-        }
+        } else { state.hp = Math.max(10, state.hp - dt * 10); triggerCrashImpact(activePos, 0.5, true); }
         return;
       }
     }
-    const spd = v.type === 'bus' ? 8.5 : 10.5;
+    const spd = v.type === 'bus' || v.type === 'truck' ? 8.2 : 10.5;
     if (v.axis === 'z') {
       v.mesh.position.z += v.dir * spd * dt;
       if (v.mesh.position.z > 135) v.mesh.position.z = -125;
@@ -699,36 +794,22 @@ function animate(now) {
     }
   });
 
-  // Update Kerala NPCs + gentle scatter reaction on close vehicle pass
+  // Kerala NPCs
   npcs.forEach((n) => {
     const dist = Math.hypot(n.mesh.position.x - activePos.x, n.mesh.position.z - activePos.z);
     if (state.vehicle && Math.abs(state.vehicle.speed) > 4 && dist < 3.2) {
-      const nx = (n.mesh.position.x - activePos.x) / (dist || 0.1);
-      const nz = (n.mesh.position.z - activePos.z) / (dist || 0.1);
-      n.mesh.position.x += nx * 1.4;
-      n.mesh.position.z += nz * 1.4;
-      n.mesh.position.y = 0.95;
-      triggerCrashImpact(n.mesh.position, 0.3);
-    } else {
-      n.mesh.position.y = THREE.MathUtils.lerp(n.mesh.position.y, n.speed === 0 ? 0.22 : 0.18, dt * 6);
-    }
+      const nx = (n.mesh.position.x - activePos.x) / (dist || 0.1), nz = (n.mesh.position.z - activePos.z) / (dist || 0.1);
+      n.mesh.position.x += nx * 1.4; n.mesh.position.z += nz * 1.4; n.mesh.position.y = 0.95;
+      triggerCrashImpact(n.mesh.position, 0.3, false);
+    } else n.mesh.position.y = THREE.MathUtils.lerp(n.mesh.position.y, n.speed === 0 ? 0.22 : 0.18, dt * 6);
     if (n.speed === 0) return;
-    if (n.axis === 'z') {
-      n.mesh.position.z += n.dir * n.speed * dt;
-      if (n.mesh.position.z > 125 || n.mesh.position.z < -118) n.dir *= -1;
-      n.mesh.rotation.y = n.dir > 0 ? 0 : Math.PI;
-    } else {
-      n.mesh.position.x += n.dir * n.speed * dt;
-      if (n.mesh.position.x > 125 || n.mesh.position.x < -125) n.dir *= -1;
-      n.mesh.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    }
+    if (n.axis === 'z') { n.mesh.position.z += n.dir * n.speed * dt; if (n.mesh.position.z > 125 || n.mesh.position.z < -118) n.dir *= -1; n.mesh.rotation.y = n.dir > 0 ? 0 : Math.PI; }
+    else { n.mesh.position.x += n.dir * n.speed * dt; if (n.mesh.position.x > 125 || n.mesh.position.x < -125) n.dir *= -1; n.mesh.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
   });
 
   const ch = STORY_CHAPTERS[state.chapterIdx];
-  if (ch && ch.triggerType === 'reach') {
-    if (Math.hypot(ch.targetPos.x - activePos.x, ch.targetPos.z - activePos.z) < 12) {
-      completeChapter(ch);
-    }
+  if (ch && ch.triggerType === 'reach' && Math.hypot(ch.targetPos.x - activePos.x, ch.targetPos.z - activePos.z) < 12) {
+    completeChapter(ch);
   }
 
   let prompt = null;
@@ -736,32 +817,42 @@ function animate(now) {
     const nv = findNearestVehicle(playerMesh.position, 5.6);
     if (nv) prompt = { key: 'F', ml: `${nv.specs.nameMl} ഓടിക്കാം`, en: `Drive ${nv.specs.nameEn}` };
     else {
-      const ns = findNearestUPIStall(playerMesh.position, 14);
-      if (ns) prompt = { key: 'F / U', ml: `${ns.nameMl} • QR സ്കാൻ`, en: `Pay ${ns.nameEn} (PalPay UPI)` };
+      const it = findNearestInteract(playerMesh.position, 13);
+      if (it) prompt = { key: 'F', ml: it.ml, en: it.en };
     }
   } else {
-    prompt = { key: 'F', ml: 'പുറത്തിറങ്ങാം', en: 'Exit Vehicle' };
+    prompt = state.vehicle.fuel < 5 ? { key: 'U / F', ml: 'ഇന്ധനം തീർന്നു!', en: 'Low Fuel! Pay petrol.bunk@palpay or Exit' } : { key: 'F', ml: 'പുറത്തിറങ്ങാം', en: 'Exit Vehicle' };
   }
 
-  // Smooth chase camera + real crash impact shake!
-  const camDist = state.vehicle ? (state.camMode === 0 ? (state.vehicle.type === 'bullet' ? 8.8 : 12.2) : 19.5) : (state.camMode === 0 ? 7.6 : 13);
-  const camHeight = state.vehicle ? (state.camMode === 0 ? (state.vehicle.type === 'bullet' ? 3.8 : 5.0) : 9.0) : (state.camMode === 0 ? 3.6 : 7.0);
-  camDesired.set(
-    activePos.x - Math.sin(state.heading) * camDist,
-    activePos.y + camHeight,
-    activePos.z - Math.cos(state.heading) * camDist
-  );
-  camera.position.lerp(camDesired, Math.min(1, dt * 6.5));
-  if (state.camShake > 0.01) {
-    camera.position.x += (Math.random() - 0.5) * state.camShake * 1.1;
-    camera.position.y += (Math.random() - 0.5) * state.camShake * 0.8;
+  // Camera Modes: 0 = TP Chase, 1 = Wide TP, 2 = First-Person Cockpit!
+  if (state.camMode === 2) {
+    const eyeY = state.vehicle ? (state.vehicle.type === 'bus' || state.vehicle.type === 'truck' ? 2.85 : state.vehicle.type === 'bullet' ? 1.78 : 1.56) : 1.82;
+    const eyeFwd = state.vehicle ? (state.vehicle.type === 'bus' ? 3.9 : state.vehicle.type === 'truck' ? 3.4 : 0.25) : 0.2;
+    camera.position.set(
+      activePos.x + Math.sin(state.heading) * eyeFwd,
+      activePos.y + eyeY + (state.vehicle ? 0 : Math.abs(Math.sin(walkPhase)) * 0.04),
+      activePos.z + Math.cos(state.heading) * eyeFwd
+    );
+    camera.lookAt(
+      camera.position.x + Math.sin(state.heading) * 30,
+      camera.position.y - 0.5,
+      camera.position.z + Math.cos(state.heading) * 30
+    );
+  } else {
+    const camDist = state.vehicle ? (state.camMode === 0 ? (state.vehicle.type === 'bullet' ? 8.8 : 12.2) : 19.5) : (state.camMode === 0 ? 7.6 : 13);
+    const camHeight = state.vehicle ? (state.camMode === 0 ? (state.vehicle.type === 'bullet' ? 3.8 : 5.0) : 9.0) : (state.camMode === 0 ? 3.6 : 7.0);
+    camDesired.set(activePos.x - Math.sin(state.heading) * camDist, activePos.y + camHeight, activePos.z - Math.cos(state.heading) * camDist);
+    camera.position.lerp(camDesired, Math.min(1, dt * 6.5));
+    if (state.camShake > 0.01) {
+      camera.position.x += (Math.random() - 0.5) * state.camShake * 1.1;
+      camera.position.y += (Math.random() - 0.5) * state.camShake * 0.8;
+    }
+    camTarget.set(activePos.x, activePos.y + (state.vehicle ? 1.65 : 1.5), activePos.z);
+    camera.lookAt(camTarget);
   }
-  camTarget.set(activePos.x, activePos.y + (state.vehicle ? 1.65 : 1.5), activePos.z);
-  camera.lookAt(camTarget);
 
-  // Update GTA-style floating on-screen waypoint marker!
-  updateScreenWaypoint(ui.customPin || (ch ? ch.targetPos : null));
-
+  const gpsTarget = state.activeSideMission?.target || ui.customPin || ch?.targetPos || null;
+  updateScreenWaypoint(gpsTarget);
   audio.updateContinuous(dt, state.vehicle ? state.vehicle.speed : 0, state.vehicle ? state.vehicle.type : null, state.wanted);
 
   renderer.info.reset();
@@ -770,15 +861,21 @@ function animate(now) {
   ui.updateHUD({
     started: state.started,
     timeOfDay: state.timeOfDay,
+    weather: gfx.weather,
     hp: state.hp,
     nitro: state.nitro,
     cash: state.cash,
+    bank: state.bank,
     wanted: state.wanted,
+    unpaidChallans: police.unpaidCount(),
     vehicle: state.vehicle,
     footSpeed: state.footSpeed,
+    camMode: state.camMode,
     pos: activePos,
     heading: state.heading,
     chapter: ch || null,
+    sideMission: state.activeSideMission,
+    gpsTarget,
     prompt,
     policeUnits,
     bonusCollected: district.bonusCollected,
@@ -792,11 +889,8 @@ function animate(now) {
 
 window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-  composer.setSize(w, h);
-  bloomPass.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h); composer.setSize(w, h); bloomPass.setSize(w, h);
 });
 
 updateDayNight(0, true);

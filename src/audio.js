@@ -272,4 +272,54 @@ export class PalakkadAudio {
     src.connect(bp); bp.connect(g); g.connect(this.ctx.destination);
     src.start(t);
   }
+
+  playThunder() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 1.8);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.42));
+    }
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220, t);
+    lp.frequency.exponentialRampToValueAtTime(55, t + 1.6);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.24, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.75);
+    src.connect(lp); lp.connect(g); g.connect(this.ctx.destination);
+    src.start(t);
+  }
+
+  playMessagePing() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    [880, 1174.66].forEach((f, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t + i * 0.08);
+      g.gain.setValueAtTime(0.045, t + i * 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.08 + 0.16);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(t + i * 0.08); osc.stop(t + i * 0.08 + 0.18);
+    });
+  }
+
+  playGearShift() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(85, t + 0.07);
+    g.gain.setValueAtTime(0.03, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + 0.09);
+  }
 }

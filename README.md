@@ -1,60 +1,35 @@
-# കാറ്റിനൊപ്പം • Kaattinoppam — Palakkad Chronicles
+# കാറ്റിനൊപ്പം • Kaattinoppam — Palakkad Open World Crime Thriller
 
 **[▶️ Play Online in Chrome](https://ashwin673.github.io/kaattinoppam-palakkad/)**
 
 [![Play Live](https://img.shields.io/badge/Play%20Live-GitHub%20Pages-0f766e?style=for-the-badge)](https://ashwin673.github.io/kaattinoppam-palakkad/)
 
-An open-world 3D GTA-style browser game set across the entire **Palakkad district, Kerala** — built with Three.js, a live 24-hour dynamic day/night cycle, procedural PBR maps, hardware instancing, Fresnel reflections, emissive bloom, volumetric light cones, ACES Filmic color grading, **Malayalam + English** signage/dialogue, and an interactive **PalPay UPI** payment system & soundbox.
+A 3D open-world crime thriller set across **Palakkad, Kerala**, built with **Three.js / WebGL + Vite** (no download or external engine plugin required). Preserves and expands the original **കൽപ്പാത്തിയുടെ വെളിച്ചം (*Kaattinoppam*)** storyline into a **12-chapter thriller** with branching choices, **19 real-world-inspired Palakkad hubs**, **24-hour dynamic daylight/night**, **weather & thunderstorms**, **realistic crash physics & VFX**, **police e-Challan enforcement**, **4-tab PalPay UPI smartphone**, **First-Person & Third-Person cameras**, and **persistent browser saves**.
 
-## Playable Map (Google-Maps-Inspired Palakkad District)
+## Implemented Systems
 
-Press **`P`** (or click the minimap) to open the full interactive GPS map with click-to-pin waypoints and Fast Travel across all **13 towns & landmarks**:
-
-- **Center:** Palakkad Fort (`പാലക്കാട് കോട്ട`) & moat, Sultanpet / Rajan's Chayakkada (`സുൽത്താൻപേട്ട`)
-- **North / NE:** Kalpathy Heritage Village (`കൽപ്പാത്തി`), Suresh Workshop, Malampuzha Dam & Reservoir (`മലമ്പുഴ ഡാം`)
-- **NW:** Olavakkode Railway Jn (`ഒലവക്കോട്`), Mannarkkad Gateway (`മണ്ണാർക്കാട്`, NH-966)
-- **East:** Walayar Checkpost & Gap (`വാളയാർ`, NH-544)
-- **SE:** KSRTC & Stadium Stand, Chittur (`ചിറ്റൂർ`), Kollengode Palace & Paddy Plains (`കൊല്ലങ്കോട്`)
-- **SW / West:** Alathur Bypass (`ആലത്തൂർ`, NH-544), Ottapalam & Bharathapuzha River (`ഒറ്റപ്പാലം • ഭാരതപ്പുഴ`)
-
-Plus **8 glowing bonus checkpoint rings** across Palakkad (`₹150–₹500` instant PalPay Soundbox credits) and visible seated riders/drivers on the Royal Cruiser bike, Auto-Rickshaw, Ambassador, KSRTC Aanavandi bus, and Police Jeep.
-
-## Storyline: കൽപ്പാത്തിയുടെ വെളിച്ചം (*The Light of Kalpathy*)
-
-You play as **Arjun (`അർജുൻ`)**, a sound engineer returning home to Palakkad for the annual **Kalpathy Ratholsavam**. When the Palakkad Gap winds surge, the temple's sacred **Brass Lamp & Festival QR Ledger** vanish — and local syndicate fixer **Varghese "Churam"** frames your uncle, **Ravi Chettan (`രവി ചേട്ടൻ`)**, the town's veteran auto driver.
-
-1. **Chapter 1 — `ചായക്കടയിലെ പ്രഭാതം` (First Chai & The Missing Fund):** Pay `₹20` at Rajan's Chayakkada (`chayakkada@palpay`, Demo PIN: **`1408`**) to trigger the Soundbox chime and uncover the first clue.
-2. **Chapter 2 — `കൽപ്പാത്തിയിലെ രഹസ്യം` (The Kalpathy Ledger):** Ride north to **Kalpathy Heritage Village** and verify `kalpathy.trust@palpay` (`₹250`).
-3. **Chapter 3 — `ഒലവക്കോട് ജംഗ്ഷൻ` (Olavakkode Railway Trace):** Follow NH-966 NW to **Olavakkode Railway Junction**.
-4. **Chapter 4 — `മലമ്പുഴ ഡാം റോഡ്` (Malampuzha Overlook):** Head NE to **Malampuzha Dam & Gardens** to grab the CCTV plate.
-5. **Chapter 5 — `വാളയാർ ചുരം` (Walayar NH-544 Intercept):** Race east along NH-544 to **Walayar Checkpost** to intercept the border convoy.
-6. **Chapter 6 — `ഭാരതപ്പുഴയിലെ ഓട്ടം` (Ottapalam River Escape):** Outrun the **Kerala Police** west to **Ottapalam Bharathapuzha Bridge** (or clear the e-Challan via UPI).
-7. **Chapter 7 — `രഥോത്സവത്തിന്റെ വെളിച്ചം` (Light of the Ratholsavam):** Return the proof to **Kalpathy Temple Gate** to clear Ravi Chettan, earn `₹5,000` on your PalPay Soundbox, and celebrate under the festival night sky!
-
-## Rendering & Physics Pipeline (Three.js / WebGL)
-
-*(Runs directly in Chrome via WebGL/Three.js — no download or Unreal Engine plugin required.)*
-
-- **Starts in Bright Daylight (`09:30 AM`) + 24-Hour Dynamic Cycle:** Opens in crisp sunny Palakkad morning daylight with drifting sunlit cumulus clouds and ticks smoothly through Morning → Noon → Golden Hour → Blue-Hour Dusk → Starry Night → Dawn. Streetlamp lights, pools, shopfronts, and headlight beams switch **OFF** in daylight and **ON** at dusk/night.
-- **Dynamic Player-Tracking Shadows:** Crisp `PCFSoftShadowMap` directional sun shadows follow your vehicle across the entire Palakkad district so shadows never vanish away from town.
-- **Real Crash Physics & VFX:** Vehicle-to-vehicle and wall collisions with push-apart impulse, metallic **sparks**, tumbling **debris**, billowing **crash dust**, **engine damage smoke** below 50% HP, asphalt **tire skid marks**, **drift tire screech SFX**, **metal crunch audio**, **camera shake**, and NPC bump reactions.
-- **GTA-Style Checkpoints & GPS:** On-screen floating diamond waypoint marker with live distance (`m`), pulsing 3D beacon diamond, 7 story chapters, 8 bonus checkpoint rings (`₹150–₹500`), live GPS minimap, and **`P`** full-screen interactive Palakkad map with Fast Travel & click-to-pin GPS.
-- **Instancing, PBR & Reflections:** **4,300+ instanced objects**, 8 paired procedural PBR texture sets (albedo/normal/roughness/emissive), dynamic Day/Golden/Dusk `PMREMGenerator` reflections on clearcoat cars, Fresnel reflective water/rivers, restrained `UnrealBloomPass`, and ACES Filmic `ColorGradingShader`.
+- **12-Chapter Crime Thriller (*Kaattinoppam*):** Preserves Arjun, Meera, Rajan, Ravi Chettan, Suresh, SI Nair & Varghese "Churam", expanded across Victoria College, Kalpathy, Olavakkode Railway, Stadium Bypass, Kalmandapam, Chandranagar, District Hospital, Malampuzha Dam, Walayar NH-544 & Ottapalam Bharathapuzha — with **branching choices** (real cash/wanted consequences), **story SMS**, and **3 replayable side missions**.
+- **19 Real Palakkad Hubs & Landmarks (`P` Full Map):** Palakkad Fort, Sultanpet, Victoria College, Stadium Bypass, Kalmandapam, Chandranagar, District Hospital, KSRTC Stand, Kalpathy, Olavakkode Railway Station (tracks + train coaches), Suresh Workshop/Garage, Safehouse Villa, Malampuzha Dam, Walayar Checkpost, Chittur, Kollengode, Alathur, Ottapalam (Bharathapuzha bridge), and Mannarkkad — with **10 bonus checkpoint rings** (`₹150–₹500`) & spatial distance chunk streaming.
+- **24-Hour Day/Night Cycle & Weather (`G`):** Opens in bright **`09:30 AM` morning daylight** with drifting sunlit cumulus clouds and ticks continuously through Dawn, Morning, Noon, Golden Hour, Blue-Hour Dusk & Night. Dynamic **Clear / Fog / Rain / Thunderstorm** weather with player-centered rain streaks, lightning flashes, and thunder audio.
+- **Vehicle Physics & Crash VFX:** Auto-Rickshaw, Royal Cruiser bike, Ambassador Classic, KSRTC Aanavandi Bus, **Indian Cargo Truck (`ലോറി`)**, and Kerala Police Jeep — with **mass-weighted vehicle-vs-vehicle crashes**, **wall impact sparks/debris/smoke**, **engine damage smoke** (<50% HP), **suspension pitch/roll**, **gear shifts**, **drift tire smoke & skid marks**, **fuel consumption**, **damage-scaled handling**, and **camera shake**.
+- **Police Traffic Enforcement & e-Challan (`src/police.js`):** Live overspeeding detection, red-signal violation detection at Sultanpet Junction, accident/police-collision reporting, structured challan cards (violation, location, `KL-09` plate, fine, timestamp, status), payable directly via **PalPay UPI**.
+- **PalPay UPI Smartphone (`U` / `Tab`) & Interactive World:** Simulated digital payments (Demo PIN **`1408`**, strictly fictional in-game currency) across **4 live tabs**: `UPI` (QR + shops/fuel/hospital/garage/toll), `Challans`, `SMS`, and `Ledger` — plus **Cash vs Bank balances**, **ATM withdraw/deposit**, **Petrol Pumps**, **District Hospital**, and **Safehouse** (manual save & outfit swap: Casual Teal, Kasavu Cream, Night Slate).
+- **Camera Modes (`C`):** Third-Person Chase, Wide Third-Person, and **First-Person Cockpit** driving/walking view.
+- **Persistent Save System (`src/save.js`):** Automatic checkpoint saves + manual Safehouse/Pause (`Esc`) saves stored in `localStorage` (`Continue Saved Game` on title screen).
+- **Adaptive Quality & Controls:** `Auto / High / Med / Low` scaling in `G`, dynamic resolution pixel ratio, keyboard controls + mobile touch buttons.
 
 ## Controls
 
 | Key | Action |
 | :--- | :--- |
 | `WASD` / Arrows | Walk or Drive |
-| `F` / `E` | Enter/Exit vehicle or Scan stall QR |
-| `P` | Open Full **Palakkad District GPS Map** (Fast Travel & Pins) |
-| `U` / `Tab` | Open **PalPay UPI** phone (Demo PIN: **`1408`**) |
-| `G` | Open **24h Time & Graphics** panel |
-| `Shift` | Boost / Sprint |
-| `Space` | Drift / Handbrake (skid marks & tire smoke!) |
-| `H` | Multi-tone Horn (Aanavandi / Auto) |
-| `C` | Toggle Camera Distance |
-| `M` | Mute / Unmute Web Audio |
+| `F` / `E` | Enter/Exit vehicle, Use ATM / Safehouse / Shop / Pump / Hospital |
+| `C` | Switch Camera (`3rd Person` → `Wide` → `1st Person`) |
+| `P` | Open Full **Palakkad District GPS Map** (Fast Travel, Pins, Side Missions) |
+| `U` / `Tab` | Open **Smartphone / PalPay UPI** (Demo PIN: **`1408`**) |
+| `G` | Open **24h Time, Weather & Graphics** |
+| `Esc` | Pause / Save Menu |
+| `Shift` / `Space` / `H` / `M` | Boost / Drift / Horn / Mute |
 
 ## Run Locally
 
@@ -63,4 +38,4 @@ npm install
 npm run dev
 ```
 
-Built with Vite + Three.js. Automatically deployed to **GitHub Pages** via `.github/workflows/deploy.yml`.
+*(Note: This is a browser-based WebGL/Three.js game using procedural geometry and PBR canvas textures — it is not Unreal Engine 5.)*

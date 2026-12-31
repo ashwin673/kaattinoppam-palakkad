@@ -493,8 +493,31 @@ export function createVehicle(type, opts = {}) {
     });
     [[-1.0, 1.38], [1.0, 1.38], [-1.0, -1.35], [1.0, -1.35]].forEach(([wx, wz]) => addWheel(g, wx, 0.48, wz, 0.48, 0.3));
     g.add(body, band, cabin, wind, barR, barB);
+  } else if (type === 'truck') {
+    specs = { nameMl: 'ദേശീയപാത ലോറി', nameEn: 'Indian Cargo Truck (KL-09)', maxSpeed: 22, accel: 10, turnRate: 1.25, radius: 3.3, mass: 3.2, fuelBurn: 0.42, regNo: 'KL-09-T-4490' };
+    addContactShadow(g, 3.8, 9.6, 0.04);
+    const cabMat = new THREE.MeshPhysicalMaterial({ color: 0xea580c, metalness: 0.25, roughness: 0.28, clearcoat: 0.9 });
+    const cargoMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 });
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.35, 2.45), cabMat);
+    cab.position.set(0, 1.8, 2.9); cab.castShadow = true;
+    const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.62, 2.4, 5.9), cargoMat);
+    cargo.position.set(0, 2.05, -1.4); cargo.castShadow = true;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.55, 8.2), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    frame.position.y = 0.8;
+    const wind = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 0.1), glassMat);
+    wind.position.set(0, 2.25, 4.14);
+    [-0.95, 0.95].forEach((lx) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.1), headMat);
+      hl.position.set(lx, 1.0, 4.15);
+      beams.push(addHeadlightBeam(g, lx, 1.0, 4.18, 14, 2.8));
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.1), tailMat);
+      tl.position.set(lx, 1.0, -4.38);
+      g.add(hl, tl);
+    });
+    [[-1.25, 2.8], [1.25, 2.8], [-1.25, -2.5], [1.25, -2.5]].forEach(([wx, wz]) => addWheel(g, wx, 0.58, wz, 0.58, 0.36));
+    g.add(cab, cargo, frame, wind);
   } else {
-    specs = { nameMl: 'അംബാസഡർ ക്ലാസിക്', nameEn: 'Ambassador Classic (KL-09)', maxSpeed: 34, accel: 25, turnRate: 2.35, radius: 2.05 };
+    specs = { nameMl: 'അംബാസഡർ ക്ലാസിക്', nameEn: 'Ambassador Classic (KL-09)', maxSpeed: 34, accel: 25, turnRate: 2.35, radius: 2.05, mass: 1.4, fuelBurn: 0.28, regNo: 'KL-09-AP-1408' };
     addContactShadow(g, 2.9, 5.2, 0.04);
     const paint = new THREE.MeshPhysicalMaterial({
       color: opts.color || 0xf4eee2, metalness: 0.34, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.75
@@ -525,7 +548,8 @@ export function createVehicle(type, opts = {}) {
   }
 
   return {
-    type, mesh: g, beams, specs, speed: 0, hp: 100,
+    type, mesh: g, beams, specs: { mass: 1.2, fuelBurn: 0.25, regNo: 'KL-09-AP-1408', ...specs },
+    speed: 0, hp: 100, fuel: 100, heat: 0,
     isAI: !!opts.isAI, isPolice: type === 'police',
     axis: opts.axis || 'z', dir: opts.dir || 1, laneCoord: opts.laneCoord ?? 40
   };
@@ -539,6 +563,8 @@ export function spawnWorldEntities(scene) {
     { type: 'bullet', x: 47.4, z: 10.5, rotY: -Math.PI * 0.42, color: 0x065f46 },
     { type: 'bus', x: 72, z: 72, rotY: 0 },
     { type: 'bus', x: 92, z: 72, rotY: Math.PI },
+    { type: 'truck', x: 240, z: -48, rotY: Math.PI / 2 },
+    { type: 'truck', x: 400, z: -55, rotY: -Math.PI / 2 },
     { type: 'ambassador', x: -72, z: -64, rotY: -Math.PI / 2, color: 0x7f1d1d },
     { type: 'auto', x: -64, z: 72, rotY: 0 },
     { type: 'ambassador', x: 64, z: -90, rotY: Math.PI / 2, color: 0x1e3a5f }
@@ -550,7 +576,7 @@ export function spawnWorldEntities(scene) {
     vehicles.push(v);
   });
 
-  // Row of neatly parked Kerala scooters along Chayakkada sidewalk (just like reference!)
+  // Row of neatly parked Kerala scooters along Chayakkada sidewalk
   [0x1e293b, 0x991b1b, 0x0f766e, 0xd97706].forEach((col, i) => {
     const sc = createKeralaScooter(col);
     sc.position.set(48.6, 0.22, -7.2 - i * 1.45);
@@ -558,15 +584,14 @@ export function spawnWorldEntities(scene) {
     scene.add(sc);
   });
 
-  // Add visible seated driver inside every AI vehicle so no ghost cars roam Palakkad!
   const addSeatedDriver = (v, shirtHex = 0x7b6a4e) => {
     const drv = new THREE.Group();
     const sMat = new THREE.MeshStandardMaterial({ color: 0x8f5b3a, roughness: 0.65 });
     const tMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.72 });
     const hMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.8 });
-    const yBase = v.type === 'bus' ? 1.8 : v.type === 'auto' ? 0.92 : v.type === 'police' ? 1.12 : 0.96;
-    const zOff = v.type === 'bus' ? 3.55 : v.type === 'auto' ? 0.25 : 0.22;
-    const xOff = v.type === 'bus' ? 0.55 : v.type === 'auto' ? 0 : 0.36;
+    const yBase = v.type === 'bus' ? 1.8 : v.type === 'truck' ? 1.55 : v.type === 'auto' ? 0.92 : v.type === 'police' ? 1.12 : 0.96;
+    const zOff = v.type === 'bus' ? 3.55 : v.type === 'truck' ? 3.2 : v.type === 'auto' ? 0.25 : 0.22;
+    const xOff = (v.type === 'bus' || v.type === 'truck') ? 0.55 : v.type === 'auto' ? 0 : 0.36;
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.24), tMat);
     torso.position.set(xOff, yBase + 0.22, zOff);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), sMat);
@@ -577,7 +602,6 @@ export function spawnWorldEntities(scene) {
     v.mesh.add(drv);
   };
 
-  // Living AI Traffic (with visible drivers!)
   [
     { type: 'auto', axis: 'z', laneCoord: -36.8, z: -60, dir: 1 },
     { type: 'bus', axis: 'z', laneCoord: 36.8, z: 90, dir: -1 },
@@ -585,10 +609,11 @@ export function spawnWorldEntities(scene) {
     { type: 'auto', axis: 'x', laneCoord: 36.8, x: 40, dir: -1 },
     { type: 'ambassador', axis: 'z', laneCoord: -116.8, z: 40, dir: 1, color: 0xfef3c7 },
     { type: 'auto', axis: 'x', laneCoord: -116.8, x: -10, dir: 1 },
-    { type: 'bus', axis: 'x', laneCoord: 0, x: 210, dir: -1 }
+    { type: 'bus', axis: 'x', laneCoord: 0, x: 210, dir: -1 },
+    { type: 'truck', axis: 'x', laneCoord: -55, x: 310, dir: -1 }
   ].forEach((ts) => {
     const v = createVehicle(ts.type, { ...ts, isAI: true });
-    addSeatedDriver(v, ts.type === 'bus' ? 0x1d4ed8 : ts.type === 'auto' ? 0x7b6a4e : 0xfaf7f0);
+    addSeatedDriver(v, ts.type === 'bus' ? 0x1d4ed8 : ts.type === 'truck' ? 0xea580c : ts.type === 'auto' ? 0x7b6a4e : 0xfaf7f0);
     if (ts.axis === 'z') {
       v.mesh.position.set(ts.laneCoord, 0, ts.z);
       v.mesh.rotation.y = ts.dir > 0 ? 0 : Math.PI;
@@ -600,7 +625,6 @@ export function spawnWorldEntities(scene) {
     vehicles.push(v);
   });
 
-  // Kerala Police Interceptors (with visible officers!)
   const policeUnits = [];
   [[-40, -120], [120, 40], [280, -35], [-245, 300]].forEach(([px, pz]) => {
     const pv = createVehicle('police', { isAI: true });
@@ -611,7 +635,6 @@ export function spawnWorldEntities(scene) {
     policeUnits.push(pv);
   });
 
-  // 48 Indianised Kerala NPCs across Sultanpet + ALL distant Palakkad towns!
   const npcs = [];
   for (let i = 0; i < 32; i++) {
     const npc = createKeralaNPC(i);
@@ -631,7 +654,8 @@ export function spawnWorldEntities(scene) {
     [-35, -126], [-28, -138], [-150, -158], [-162, -170],
     [186, -284], [198, -288], [422, -48], [435, -62],
     [264, 224], [275, 236], [230, 418], [242, 430],
-    [-240, 318], [-250, 330], [-422, 110], [-434, 122]
+    [-240, 318], [-250, 330], [-422, 110], [-434, 122],
+    [-12, -72], [118, 22], [186, -18], [268, -49], [90, -32]
   ].forEach(([tx, tz], idx) => {
     const npc = createKeralaNPC(idx + 3);
     npc.mesh.position.set(tx, 0.2, tz);
