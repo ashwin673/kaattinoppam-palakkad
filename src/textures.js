@@ -613,5 +613,5 @@ export function createSkyEnvironment(renderer, preset = 'dusk') {
   const envRT = pmrem.fromEquirectangular(eqTex);
   eqTex.dispose();
   pmrem.dispose();
-  return envRT.texture;
+  return { texture: envRT.texture, renderTarget: envRT };
 }

@@ -18,29 +18,54 @@ import { TrafficEnforcement } from './police.js';
 import { getDefaultSave, loadGameSave, writeGameSave, clearGameSave } from './save.js';
 import { PalakkadAudio } from './audio.js';
 import { PalakkadUI } from './ui.js';
+import { IntroCutscene } from './cutscene.js';
 
 // =============================================================================
 // 1. RENDERER, SCENE, POST-PROCESSING PIPELINE & ADAPTIVE QUALITY
 // =============================================================================
 const canvas = document.getElementById('game-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  console.error('WebGL initialization failed:', err);
+  const banner = document.createElement('div');
+  banner.style.cssText = 'position:fixed;inset:0;background:#0b0e14;color:#fef3c7;display:grid;place-items:center;z-index:999;font-family:sans-serif;padding:24px;text-align:center;';
+  banner.textContent = 'WebGL could not initialize on this browser/device. Enable hardware acceleration or try a modern desktop browser.';
+  document.body.appendChild(banner);
+  throw err;
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.info.autoReset = false;
 
+let contextLost = false;
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  contextLost = true;
+  console.warn('WebGL context lost — pausing render loop until restored.');
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  contextLost = false;
+  console.info('WebGL context restored.');
+});
+window.addEventListener('error', (ev) => {
+  console.error('Runtime error:', ev.message, ev.filename, ev.lineno);
+});
+
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#b2cee4', 0.0009);
 
-const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 1600);
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 2200);
 const skyMat = createSkyDomeMaterial();
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(940, 32, 20), skyMat));
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(1750, 32, 20), skyMat));
 
-let currentEnvTex = createSkyEnvironment(renderer, 'day');
-scene.environment = currentEnvTex;
+let currentEnv = createSkyEnvironment(renderer, 'day');
+scene.environment = currentEnv.texture;
 
 const hemiLight = new THREE.HemisphereLight('#c7ddf5', '#4b5a3c', 1.18);
 scene.add(hemiLight);
@@ -80,6 +105,7 @@ const vfx = new CrashVFX(scene);
 const weather = new WeatherSystem(scene);
 const police = new TrafficEnforcement();
 const audio = new PalakkadAudio();
+const cutscene = new IntroCutscene(audio);
 
 const playerMesh = createPlayerMesh();
 playerMesh.position.set(45.6, 0.08, 18);
@@ -89,9 +115,16 @@ scene.add(playerMesh);
 // =============================================================================
 // 3. STATE & PERSISTENT SAVE
 // =============================================================================
+// Live local device clock (e.g. IST in India) so the 24h world matches the real time of day automatically!
+function getSystemHour() {
+  const d = new Date();
+  return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+}
+
 const existingSave = loadGameSave();
 const gfx = {
-  autoTime: true,
+  syncRealTime: true,
+  autoTime: false,
   weather: 'clear',
   quality: 'auto',
   bloom: true,
@@ -105,7 +138,7 @@ const gfx = {
 const state = {
   started: false,
   paused: false,
-  timeOfDay: 9.5, // Bright 09:30 AM morning daylight!
+  timeOfDay: getSystemHour(), // Automatically follows real local time of day!
   hp: 100,
   nitro: 100,
   cash: 650,
@@ -119,6 +152,7 @@ const state = {
   footSpeed: 0,
   camMode: 0, // 0 = TP Chase, 1 = Wide TP, 2 = First-Person Cockpit!
   camShake: 0,
+  indicatorMode: 0, // 0 = auto on steer, -1 = left toggle (Z), 1 = right toggle (X)
   chapterIdx: 0,
   activeSideMission: null,
   dialogueQueue: [],
@@ -135,23 +169,32 @@ const state = {
 function applyOutfit(name) {
   state.outfit = name;
   const color = name === 'kasavu' ? 0xfaf3df : name === 'night' ? 0x1e293b : 0x0f766e;
-  playerMesh.userData.bodyRoot?.traverse((ch) => {
-    if (ch.isMesh && ch.geometry?.type === 'CylinderGeometry' && ch.position.y > 1.2 && ch.position.y < 1.35) {
-      ch.material.color.setHex(color);
-    }
-  });
+  if (playerMesh.userData.shirtMat) {
+    playerMesh.userData.shirtMat.color.setHex(color);
+  }
 }
 
 function applyQuality(q) {
   gfx.quality = q;
-  const pr = q === 'high' ? Math.min(window.devicePixelRatio || 1, 2)
-    : q === 'med' ? 1.25
-    : q === 'low' ? 0.85
-    : Math.min(window.devicePixelRatio || 1, state.fps < 28 ? 1.0 : 1.5);
+  const dpr = window.devicePixelRatio || 1;
+  const pr = q === 'ultra' ? Math.min(dpr, 2.0)
+    : q === 'high' ? Math.min(dpr, 1.75)
+    : q === 'med' ? 1.2
+    : q === 'low' ? 0.82
+    : Math.min(dpr, state.fps < 28 ? 1.0 : 1.5);
   renderer.setPixelRatio(pr);
+  renderer.shadowMap.enabled = q !== 'low';
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.setSize(window.innerWidth, window.innerHeight);
   bloomPass.enabled = gfx.bloom && q !== 'low';
+  world.setPointLightsEnabled(q === 'ultra' || q === 'high' || (q === 'auto' && state.fps >= 28));
+}
+
+function ensureOutsideColliders(pos, radius = 0.9) {
+  for (let pass = 0; pass < 4; pass++) {
+    if (!resolveCollisions(pos, radius)) break;
+  }
 }
 
 function buildSavePayload() {
@@ -197,7 +240,7 @@ const ui = new PalakkadUI({
   onStart: (useSave) => {
     audio.init();
     if (useSave && existingSave) {
-      state.timeOfDay = existingSave.timeOfDay ?? 9.5;
+      state.timeOfDay = gfx.syncRealTime ? getSystemHour() : (existingSave.timeOfDay ?? getSystemHour());
       state.cash = existingSave.cash ?? 650;
       state.bank = existingSave.bank ?? 1250;
       state.hp = existingSave.hp ?? 100;
@@ -208,10 +251,20 @@ const ui = new PalakkadUI({
       police.hydrate(existingSave.challans || []);
       weather.setMode(existingSave.weather || 'clear');
       gfx.weather = existingSave.weather || 'clear';
-      if (existingSave.pos) playerMesh.position.set(existingSave.pos.x, 0.08, existingSave.pos.z);
+      if (existingSave.settings?.quality) applyQuality(existingSave.settings.quality);
+      if (existingSave.pos) {
+        playerMesh.position.set(existingSave.pos.x, 0.08, existingSave.pos.z);
+        ensureOutsideColliders(playerMesh.position, 0.9);
+      }
       applyOutfit(existingSave.outfit || 'casual');
       ui.hydrate({ ledger: existingSave.ledger, messages: existingSave.messages, challans: police.challans, hasSave: true });
+      state.started = true;
+      document.getElementById('title-screen').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
       ui.showSoundbox('സേവ് ലോഡ് ചെയ്തു!', 'Welcome back to Palakkad!');
+      const ch = STORY_CHAPTERS[state.chapterIdx];
+      world.setBeaconTarget(ch ? ch.targetPos : null);
+      updateDayNight(0, true);
     } else {
       const def = getDefaultSave();
       police.hydrate([]);
@@ -221,15 +274,23 @@ const ui = new PalakkadUI({
         challans: [],
         hasSave: !!existingSave
       });
+      playerMesh.position.set(45.6, 0.08, 18);
+      playerMesh.rotation.y = Math.PI;
+      state.heading = Math.PI;
+      state.timeOfDay = getSystemHour();
+      document.getElementById('title-screen').classList.add('hidden');
+      document.getElementById('hud').classList.add('hidden');
+      const ch = STORY_CHAPTERS[state.chapterIdx];
+      world.setBeaconTarget(ch ? ch.targetPos : null);
+      updateDayNight(0, true);
+      cutscene.start(() => {
+        Object.keys(keys).forEach((k) => { keys[k] = false; });
+        state.started = true;
+        document.getElementById('hud').classList.remove('hidden');
+        if (ch?.introDialogue) queueDialogue(ch.introDialogue);
+        ui.showDistrictBanner('സുൽത്താൻപേട്ട', 'SULTANPET');
+      });
     }
-
-    state.started = true;
-    document.getElementById('title-screen').classList.add('hidden');
-    document.getElementById('hud').classList.remove('hidden');
-    const ch = STORY_CHAPTERS[state.chapterIdx];
-    world.setBeaconTarget(ch ? ch.targetPos : null);
-    if (!useSave && ch?.introDialogue) queueDialogue(ch.introDialogue);
-    updateDayNight(0, true);
   },
   onPauseChange: (paused) => { state.paused = paused; },
   onSaveNow: () => saveProgress(),
@@ -282,12 +343,23 @@ const ui = new PalakkadUI({
   },
   onGfxChange: (patch) => {
     Object.assign(gfx, patch);
-    if (patch.timeOfDay !== undefined) { state.timeOfDay = patch.timeOfDay; updateDayNight(0, true); }
+    if (patch.syncRealTime === true) {
+      gfx.autoTime = false;
+      state.timeOfDay = getSystemHour();
+      updateDayNight(0, true);
+    } else if (patch.timeOfDay !== undefined) {
+      gfx.syncRealTime = false;
+      gfx.autoTime = false;
+      state.timeOfDay = patch.timeOfDay;
+      updateDayNight(0, true);
+    } else if (patch.autoTime === true) {
+      gfx.syncRealTime = false;
+    }
     if (patch.weather !== undefined) { weather.setMode(patch.weather); updateDayNight(0, true); }
     if (patch.quality !== undefined) applyQuality(patch.quality);
     bloomPass.enabled = gfx.bloom && gfx.quality !== 'low';
     gradingPass.uniforms.uEnabled.value = gfx.grading ? 1.0 : 0.0;
-    if (patch.reflections !== undefined) scene.environment = gfx.reflections ? currentEnvTex : null;
+    if (patch.reflections !== undefined) scene.environment = gfx.reflections ? currentEnv.texture : null;
   }
 });
 
@@ -341,7 +413,7 @@ function completeChapter(ch) {
   const finishNext = () => {
     if (ch.reward) creditBank(ch.reward, `${ch.titleEn} Reward`);
     if (typeof ch.onCompleteWanted === 'number') state.wanted = ch.onCompleteWanted;
-    if (ch.onCompleteFestival) { state.timeOfDay = 21.25; updateDayNight(0, true); }
+    if (ch.onCompleteFestival) { gfx.syncRealTime = false; gfx.autoTime = false; state.timeOfDay = 21.25; updateDayNight(0, true); }
     if (ch.completeDialogue) queueDialogue(ch.completeDialogue);
     state.chapterIdx += 1;
     const next = STORY_CHAPTERS[state.chapterIdx];
@@ -381,8 +453,12 @@ function completeChapter(ch) {
 // 5. DAY/NIGHT + WEATHER
 // =============================================================================
 function updateDayNight(dt, force = false) {
-  if (gfx.autoTime && state.started && !state.paused && !force) {
-    state.timeOfDay = (state.timeOfDay + dt / 16) % 24;
+  if (!force) {
+    if (gfx.syncRealTime) {
+      state.timeOfDay = getSystemHour();
+    } else if (gfx.autoTime && state.started && !state.paused) {
+      state.timeOfDay = (state.timeOfDay + dt / 16) % 24;
+    }
   }
   const dn = sampleDayNight(state.timeOfDay, weather.isWet());
   state.currentDayLabel = dn.nameMl;
@@ -403,15 +479,23 @@ function updateDayNight(dt, force = false) {
   gradingPass.uniforms.uExposure.value = dn.exposure;
   gradingPass.uniforms.uSaturation.value = dn.sat;
   gradingPass.uniforms.uTemperature.value = dn.temp;
-  world.applyDayNight(dn);
+  world.applyDayNight(dn, state.timeOfDay);
+  district.waterMats?.forEach((wm) => {
+    wm.uniforms.uSunDir.value.copy(dn.sunDir);
+    wm.uniforms.uSunColor.value.copy(dn.sunCol);
+    wm.uniforms.uSkyColor.value.copy(dn.hor);
+    wm.uniforms.uReflectivity.value = gfx.reflections ? 1.0 : 0.12;
+  });
   vehicles.forEach((v) => v.beams.forEach((b) => { b.visible = dn.lampLit > 0.18 || weather.isWet(); b.material.opacity = 0.13 * Math.max(dn.lampLit, weather.isWet() ? 0.55 : 0); }));
   const period = weather.isWet() ? 'monsoon' : (state.timeOfDay >= 7.2 && state.timeOfDay <= 16.4) ? 'day' : (state.timeOfDay > 16.4 && state.timeOfDay <= 18.4) ? 'golden' : 'dusk';
   if (period !== state.lastEnvPeriod && gfx.reflections) {
     state.lastEnvPeriod = period;
     const nextEnv = createSkyEnvironment(renderer, period);
-    scene.environment = nextEnv;
-    if (currentEnvTex) currentEnvTex.dispose();
-    currentEnvTex = nextEnv;
+    scene.environment = nextEnv.texture;
+    if (currentEnv) {
+      currentEnv.renderTarget?.dispose();
+    }
+    currentEnv = nextEnv;
   }
   return dn;
 }
@@ -427,6 +511,11 @@ function posePlayerOnVehicle(v, steer = 0) {
     if (bodyRoot) bodyRoot.rotation.x = 0.22;
     legL.rotation.set(-0.95, 0, 0.34); legR.rotation.set(-0.95, 0, -0.34);
     armL.rotation.set(-1.18, 0, -0.18); armR.rotation.set(-1.18, 0, 0.18);
+  } else if (v.type === 'scooter') {
+    playerMesh.position.set(0, 0.18, -0.22); playerMesh.rotation.set(0, 0, steer * 0.06);
+    if (bodyRoot) bodyRoot.rotation.x = 0.08;
+    legL.rotation.set(-1.22, 0, 0.12); legR.rotation.set(-1.22, 0, -0.12);
+    armL.rotation.set(-1.12, 0, -0.16); armR.rotation.set(-1.12, 0, 0.16);
   } else if (v.type === 'auto') {
     playerMesh.position.set(0, 0.18, 0.38); playerMesh.rotation.set(0, 0, 0);
     if (bodyRoot) bodyRoot.rotation.x = 0.08;
@@ -456,12 +545,18 @@ const keys = {};
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
+  if (cutscene.active) {
+    if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter') cutscene.finish();
+    return;
+  }
   if (!state.started) { if (e.code === 'Enter' || e.code === 'Space') document.getElementById('btn-play').click(); return; }
   if (e.code === 'Escape') { ui.togglePause(); return; }
   if (e.code === 'Enter' && state.activeDialogue) { advanceDialogue(); return; }
   if (e.code === 'KeyU' || e.code === 'Tab') ui.toggleUPI();
   else if (e.code === 'KeyP') ui.toggleMap();
   else if (e.code === 'KeyG') ui.toggleGfx();
+  else if (e.code === 'KeyZ') state.indicatorMode = state.indicatorMode === -1 ? 0 : -1;
+  else if (e.code === 'KeyX') state.indicatorMode = state.indicatorMode === 1 ? 0 : 1;
   else if (e.code === 'KeyC') state.camMode = (state.camMode + 1) % 3; // TP -> Wide -> First-Person Cockpit!
   else if (e.code === 'KeyM') { const muted = audio.toggleMute(); document.getElementById('hud-audio-icon').textContent = muted ? '🔇' : '🔊'; }
   else if (e.code === 'KeyH') audio.playHorn(state.vehicle ? state.vehicle.type : 'auto');
@@ -499,10 +594,14 @@ function findNearestInteract(pos, maxDist = 13) {
 function handleInteract() {
   if (state.vehicle) {
     const v = state.vehicle;
-    const ex = v.mesh.position.x + Math.cos(v.mesh.rotation.y) * (v.type === 'bullet' ? 1.8 : 2.6);
-    const ez = v.mesh.position.z - Math.sin(v.mesh.rotation.y) * (v.type === 'bullet' ? 1.8 : 2.6);
+    if (v.mesh.userData.indL) v.mesh.userData.indL.visible = false;
+    if (v.mesh.userData.indR) v.mesh.userData.indR.visible = false;
+    const off = v.type === 'bullet' || v.type === 'scooter' ? 1.8 : 2.6;
+    const ex = v.mesh.position.x + Math.cos(v.mesh.rotation.y) * off;
+    const ez = v.mesh.position.z - Math.sin(v.mesh.rotation.y) * off;
     scene.add(playerMesh); playerMesh.position.set(ex, 0.08, ez);
-    state.heading = v.mesh.rotation.y; resetStandingPose(); v.speed = 0; state.vehicle = null;
+    ensureOutsideColliders(playerMesh.position, 0.8);
+    state.heading = v.mesh.rotation.y; resetStandingPose(); v.speed = 0; state.vehicle = null; state.indicatorMode = 0;
     return;
   }
   const nv = findNearestVehicle(playerMesh.position, 5.6);
@@ -614,6 +713,7 @@ const camTarget = new THREE.Vector3(), camDesired = new THREE.Vector3();
 
 function animate(now) {
   requestAnimationFrame(animate);
+  if (contextLost) return;
   const dt = Math.min(0.05, (now - prevTime) / 1000);
   prevTime = now;
   const elapsed = now * 0.001;
@@ -630,6 +730,28 @@ function animate(now) {
   const dn = updateDayNight(dt);
   world.update(elapsed, dt, gfx);
   vfx.update(dt);
+
+  if (cutscene.active) {
+    // Keep Sultanpet traffic & NPCs visibly moving during the cinematic intro!
+    vehicles.forEach((v) => {
+      if (!v.isAI || v.isPolice) return;
+      const spd = v.type === 'bus' || v.type === 'truck' ? 8.0 : 10.2;
+      if (v.axis === 'z') {
+        v.mesh.position.z += v.dir * spd * dt;
+        if (v.mesh.position.z > 145) v.mesh.position.z = -140;
+        if (v.mesh.position.z < -140) v.mesh.position.z = 145;
+      } else {
+        v.mesh.position.x += v.dir * spd * dt;
+        if (v.mesh.position.x > 760) v.mesh.position.x = -760;
+        if (v.mesh.position.x < -760) v.mesh.position.x = 760;
+      }
+    });
+    district.update(elapsed, { x: 40, y: 0, z: 0 }, () => {});
+    cutscene.update(dt, camera, playerMesh);
+    sunLight.position.set(40 + dn.sunDir.x * 165, dn.sunDir.y * 165, dn.sunDir.z * 165);
+    sunLight.target.position.set(40, 0, 0);
+    renderer.info.reset(); composer.render(); return;
+  }
 
   if (!state.started) {
     const sway = Math.sin(elapsed * 0.22) * 1.4;
@@ -707,6 +829,9 @@ function animate(now) {
     }
 
     posePlayerOnVehicle(v, turn);
+    const blink = Math.floor(elapsed * 3.6) % 2 === 0;
+    if (v.mesh.userData.indL) v.mesh.userData.indL.visible = blink && (state.indicatorMode === -1 || turn > 0);
+    if (v.mesh.userData.indR) v.mesh.userData.indR.visible = blink && (state.indicatorMode === 1 || turn < 0);
     state.heading = v.mesh.rotation.y;
     activePos = v.mesh.position;
 
@@ -762,7 +887,8 @@ function animate(now) {
     saveProgress();
   }
 
-  // AI Traffic & Police Interceptors
+  // AI Traffic & Police Interceptors (slower/quieter late at night)
+  const nightScale = (state.timeOfDay >= 23 || state.timeOfDay <= 5.5) ? 0.65 : 1.0;
   vehicles.forEach((v) => {
     if (v === state.vehicle || !v.isAI) return;
     if (v.isPolice) {
@@ -782,19 +908,19 @@ function animate(now) {
         return;
       }
     }
-    const spd = v.type === 'bus' || v.type === 'truck' ? 8.2 : 10.5;
+    const spd = (v.type === 'bus' || v.type === 'truck' ? 8.2 : 10.5) * nightScale;
     if (v.axis === 'z') {
       v.mesh.position.z += v.dir * spd * dt;
-      if (v.mesh.position.z > 135) v.mesh.position.z = -125;
-      if (v.mesh.position.z < -125) v.mesh.position.z = 135;
+      if (v.mesh.position.z > 145) v.mesh.position.z = -140;
+      if (v.mesh.position.z < -140) v.mesh.position.z = 145;
     } else {
       v.mesh.position.x += v.dir * spd * dt;
-      if (v.mesh.position.x > 420) v.mesh.position.x = -320;
-      if (v.mesh.position.x < -320) v.mesh.position.x = 420;
+      if (v.mesh.position.x > 760) v.mesh.position.x = -760;
+      if (v.mesh.position.x < -760) v.mesh.position.x = 760;
     }
   });
 
-  // Kerala NPCs
+  // Kerala NPCs (dimmer walking activity late night)
   npcs.forEach((n) => {
     const dist = Math.hypot(n.mesh.position.x - activePos.x, n.mesh.position.z - activePos.z);
     if (state.vehicle && Math.abs(state.vehicle.speed) > 4 && dist < 3.2) {
@@ -803,8 +929,8 @@ function animate(now) {
       triggerCrashImpact(n.mesh.position, 0.3, false);
     } else n.mesh.position.y = THREE.MathUtils.lerp(n.mesh.position.y, n.speed === 0 ? 0.22 : 0.18, dt * 6);
     if (n.speed === 0) return;
-    if (n.axis === 'z') { n.mesh.position.z += n.dir * n.speed * dt; if (n.mesh.position.z > 125 || n.mesh.position.z < -118) n.dir *= -1; n.mesh.rotation.y = n.dir > 0 ? 0 : Math.PI; }
-    else { n.mesh.position.x += n.dir * n.speed * dt; if (n.mesh.position.x > 125 || n.mesh.position.x < -125) n.dir *= -1; n.mesh.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    if (n.axis === 'z') { n.mesh.position.z += n.dir * n.speed * nightScale * dt; if (n.mesh.position.z > 140 || n.mesh.position.z < -130) n.dir *= -1; n.mesh.rotation.y = n.dir > 0 ? 0 : Math.PI; }
+    else { n.mesh.position.x += n.dir * n.speed * nightScale * dt; if (n.mesh.position.x > 140 || n.mesh.position.x < -140) n.dir *= -1; n.mesh.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
   });
 
   const ch = STORY_CHAPTERS[state.chapterIdx];
@@ -825,8 +951,9 @@ function animate(now) {
   }
 
   // Camera Modes: 0 = TP Chase, 1 = Wide TP, 2 = First-Person Cockpit!
+  const isTwoWheeler = state.vehicle && (state.vehicle.type === 'bullet' || state.vehicle.type === 'scooter');
   if (state.camMode === 2) {
-    const eyeY = state.vehicle ? (state.vehicle.type === 'bus' || state.vehicle.type === 'truck' ? 2.85 : state.vehicle.type === 'bullet' ? 1.78 : 1.56) : 1.82;
+    const eyeY = state.vehicle ? (state.vehicle.type === 'bus' || state.vehicle.type === 'truck' ? 2.85 : isTwoWheeler ? 1.78 : 1.56) : 1.82;
     const eyeFwd = state.vehicle ? (state.vehicle.type === 'bus' ? 3.9 : state.vehicle.type === 'truck' ? 3.4 : 0.25) : 0.2;
     camera.position.set(
       activePos.x + Math.sin(state.heading) * eyeFwd,
@@ -839,8 +966,8 @@ function animate(now) {
       camera.position.z + Math.cos(state.heading) * 30
     );
   } else {
-    const camDist = state.vehicle ? (state.camMode === 0 ? (state.vehicle.type === 'bullet' ? 8.8 : 12.2) : 19.5) : (state.camMode === 0 ? 7.6 : 13);
-    const camHeight = state.vehicle ? (state.camMode === 0 ? (state.vehicle.type === 'bullet' ? 3.8 : 5.0) : 9.0) : (state.camMode === 0 ? 3.6 : 7.0);
+    const camDist = state.vehicle ? (state.camMode === 0 ? (isTwoWheeler ? 8.8 : 12.2) : 19.5) : (state.camMode === 0 ? 7.6 : 13);
+    const camHeight = state.vehicle ? (state.camMode === 0 ? (isTwoWheeler ? 3.8 : 5.0) : 9.0) : (state.camMode === 0 ? 3.6 : 7.0);
     camDesired.set(activePos.x - Math.sin(state.heading) * camDist, activePos.y + camHeight, activePos.z - Math.cos(state.heading) * camDist);
     camera.position.lerp(camDesired, Math.min(1, dt * 6.5));
     if (state.camShake > 0.01) {
@@ -861,6 +988,8 @@ function animate(now) {
   ui.updateHUD({
     started: state.started,
     timeOfDay: state.timeOfDay,
+    syncRealTime: gfx.syncRealTime,
+    autoTime: gfx.autoTime,
     weather: gfx.weather,
     hp: state.hp,
     nitro: state.nitro,

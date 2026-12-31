@@ -1,7 +1,18 @@
-import { DISTRICTS, UPI_CONTACTS, BONUS_CHECKPOINTS, SIDE_MISSIONS, WORLD_BOUNDS } from './story.js';
+import { DISTRICTS, UPI_CONTACTS, INTERACTABLES, BONUS_CHECKPOINTS, SIDE_MISSIONS, WORLD_BOUNDS } from './story.js';
 import { drawUPIQRCode } from './textures.js';
 import { HIGHWAY_SEGMENTS, RIVERS } from './district.js';
 import { formatClock12h } from './cycle.js';
+
+const POI_COLORS = {
+  police: '#3b82f6',
+  hospital: '#ef4444',
+  fuel: '#f97316',
+  garage: '#06b6d4',
+  safehouse: '#22c55e',
+  atm: '#eab308',
+  shop: '#f472b6'
+};
+const getPoiColor = (it) => (it.id === 'mall' ? '#a855f7' : POI_COLORS[it.type] || '#f472b6');
 
 export class PalakkadUI {
   constructor(callbacks) {
@@ -21,6 +32,7 @@ export class PalakkadUI {
     this.bindEvents();
     this.renderMapTownList();
     this.renderSideMissions();
+    this.renderCheckpointList();
     this.selectUPIContact(this.selectedVpa);
   }
 
@@ -107,19 +119,41 @@ export class PalakkadUI {
       });
     });
 
-    // 24h Time Slider & Presets
+    // Live Local Time, Fast 24h Cycle & Presets
     const rngTod = $('rng-tod');
-    if (rngTod) rngTod.addEventListener('input', (e) => this.cb.onGfxChange({ timeOfDay: parseFloat(e.target.value) }));
+    const chkLive = $('chk-live-time');
     const chkAuto = $('chk-auto-time');
-    if (chkAuto) chkAuto.addEventListener('change', (e) => this.cb.onGfxChange({ autoTime: e.target.checked }));
+    if (rngTod) {
+      rngTod.addEventListener('input', (e) => {
+        if (chkLive) chkLive.checked = false;
+        if (chkAuto) chkAuto.checked = false;
+        document.querySelectorAll('.lut-btn[data-time]').forEach((b) => b.classList.remove('active'));
+        this.cb.onGfxChange({ syncRealTime: false, autoTime: false, timeOfDay: parseFloat(e.target.value) });
+      });
+    }
+    if (chkLive) {
+      chkLive.addEventListener('change', (e) => {
+        if (e.target.checked && chkAuto) chkAuto.checked = false;
+        document.querySelectorAll('.lut-btn[data-time]').forEach((b) => b.classList.remove('active'));
+        this.cb.onGfxChange({ syncRealTime: e.target.checked, autoTime: false });
+      });
+    }
+    if (chkAuto) {
+      chkAuto.addEventListener('change', (e) => {
+        if (e.target.checked && chkLive) chkLive.checked = false;
+        this.cb.onGfxChange({ autoTime: e.target.checked, syncRealTime: false });
+      });
+    }
 
     document.querySelectorAll('.lut-btn[data-time]').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.lut-btn[data-time]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
+        if (chkLive) chkLive.checked = false;
+        if (chkAuto) chkAuto.checked = false;
         const h = parseFloat(btn.dataset.time);
         if (rngTod) rngTod.value = h;
-        this.cb.onGfxChange({ timeOfDay: h });
+        this.cb.onGfxChange({ syncRealTime: false, autoTime: false, timeOfDay: h });
       });
     });
 
@@ -180,7 +214,10 @@ export class PalakkadUI {
     const show = force !== undefined ? force : el.classList.contains('hidden');
     this.closePanels();
     el.classList.toggle('hidden', !show);
-    if (show && this.lastState) this.drawFullMap(this.lastState);
+    if (show && this.lastState) {
+      this.renderCheckpointList(this.lastState);
+      this.drawFullMap(this.lastState);
+    }
     return show;
   }
 
@@ -344,14 +381,47 @@ export class PalakkadUI {
     });
   }
 
+  renderCheckpointList(state = this.lastState) {
+    const wrap = document.getElementById('map-checkpoint-list');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const px = state?.pos?.x ?? 45;
+    const pz = state?.pos?.z ?? 18;
+    BONUS_CHECKPOINTS.forEach((cp, idx) => {
+      const done = !!state?.bonusCollected?.has(cp.id);
+      const dist = Math.round(Math.hypot(cp.x - px, cp.z - pz) * 10);
+      const btn = document.createElement('button');
+      btn.className = `town-item ${done ? 'done' : ''}`;
+      btn.innerHTML = `<span><span class="ti-ml">CP ${idx + 1} • ${cp.ml}</span><span class="ti-en">${cp.en} • ${done ? 'Cleared' : `${dist}m • +₹${cp.reward}`}</span></span><span class="ti-go">${done ? '✓' : 'PIN'}</span>`;
+      btn.addEventListener('click', () => {
+        this.customPin = { x: cp.x, z: cp.z, label: `CP ${idx + 1}: ${cp.en}` };
+        this.cb.onSetCustomPin(this.customPin);
+        if (this.lastState) this.drawFullMap(this.lastState);
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  getBearingText(dx, dz) {
+    const ang = Math.atan2(dx, -dz) * (180 / Math.PI); // 0 = North (-Z), 90 = East (+X)
+    const dirs = ['North', 'North-East', 'East', 'South-East', 'South', 'South-West', 'West', 'North-West'];
+    const idx = Math.round(((ang + 360) % 360) / 45) % 8;
+    return dirs[idx];
+  }
+
+  formatDist(worldDist) {
+    const m = Math.round(worldDist * 10);
+    return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m}m`;
+  }
+
   renderSideMissions() {
     const wrap = document.getElementById('map-side-list');
     if (!wrap) return;
     wrap.innerHTML = '';
-    SIDE_MISSIONS.forEach((sm) => {
+    SIDE_MISSIONS.forEach((sm, idx) => {
       const btn = document.createElement('button');
       btn.className = 'town-item';
-      btn.innerHTML = `<span><span class="ti-ml">${sm.titleMl}</span><span class="ti-en">${sm.titleEn}</span></span><span class="ti-go">+₹${sm.reward}</span>`;
+      btn.innerHTML = `<span><span class="ti-ml">S${idx + 1} • ${sm.titleMl}</span><span class="ti-en">${sm.titleEn}</span></span><span class="ti-go">+₹${sm.reward}</span>`;
       btn.addEventListener('click', () => { this.cb.onStartSideMission(sm); this.toggleMap(false); });
       wrap.appendChild(btn);
     });
@@ -435,9 +505,27 @@ export class PalakkadUI {
     document.getElementById('hud-lut-chip').textContent = state.lutLabel;
     document.getElementById('hud-weather-chip').textContent = state.weather.toUpperCase();
     document.getElementById('hud-time').textContent = formatClock12h(state.timeOfDay);
+    const modeEl = document.getElementById('hud-time-mode');
+    if (modeEl) {
+      if (state.syncRealTime) {
+        modeEl.textContent = 'LIVE';
+        modeEl.classList.remove('manual');
+      } else if (state.autoTime) {
+        modeEl.textContent = '24H';
+        modeEl.classList.add('manual');
+      } else {
+        modeEl.textContent = 'SET';
+        modeEl.classList.add('manual');
+      }
+    }
     const todEl = document.getElementById('val-tod'), rngTod = document.getElementById('rng-tod');
     if (todEl) todEl.textContent = formatClock12h(state.timeOfDay);
     if (rngTod && document.activeElement !== rngTod) rngTod.value = state.timeOfDay.toFixed(2);
+    const chkLive = document.getElementById('chk-live-time');
+    if (chkLive) chkLive.checked = !!state.syncRealTime;
+    const chkAuto = document.getElementById('chk-auto-time');
+    if (chkAuto) chkAuto.checked = !!state.autoTime;
+
     document.getElementById('hud-cp-count').textContent = `Checkpoints: ${state.bonusCount}/${BONUS_CHECKPOINTS.length}`;
 
     document.getElementById('hud-fps').textContent = `${state.fps} FPS`;
@@ -459,22 +547,45 @@ export class PalakkadUI {
     }
 
     const activeSide = state.sideMission;
+    let mocTag = 'WHERE TO GO NEXT • അടുത്ത ലക്ഷ്യം';
+    let mocTitle = 'Free Roam Palakkad';
+    let mocDesc = 'Click any town, side mission, or checkpoint pin to set a GPS route.';
+    let mocDist = '★';
     if (activeSide) {
+      const wd = Math.hypot(activeSide.target.x - px, activeSide.target.z - pz);
+      const dir = this.getBearingText(activeSide.target.x - px, activeSide.target.z - pz);
       document.getElementById('mission-chapter').textContent = 'SIDE MISSION • ഉപ ദൗത്യം';
       document.getElementById('mission-title-ml').textContent = activeSide.titleMl;
-      document.getElementById('mission-obj').textContent = activeSide.desc;
-      document.getElementById('mission-dist').textContent = `${Math.round(Math.hypot(activeSide.target.x - px, activeSide.target.z - pz) * 10)}m`;
+      document.getElementById('mission-obj').textContent = `→ Go ${dir}: ${activeSide.desc}`;
+      document.getElementById('mission-dist').textContent = this.formatDist(wd);
+      mocTag = 'ACTIVE SIDE MISSION • ഉപ ദൗത്യം';
+      mocTitle = `${activeSide.titleMl} — ${activeSide.titleEn}`;
+      mocDesc = `Head ${dir} • ${activeSide.desc}`;
+      mocDist = this.formatDist(wd);
     } else if (state.chapter) {
+      const wd = Math.hypot(state.chapter.targetPos.x - px, state.chapter.targetPos.z - pz);
+      const dir = this.getBearingText(state.chapter.targetPos.x - px, state.chapter.targetPos.z - pz);
       document.getElementById('mission-chapter').textContent = state.chapter.chapterLabel;
       document.getElementById('mission-title-ml').textContent = state.chapter.titleMl;
-      document.getElementById('mission-obj').textContent = this.lang === 'en' ? state.chapter.objectiveEn : `${state.chapter.objectiveMl} — ${state.chapter.objectiveEn}`;
-      document.getElementById('mission-dist').textContent = `${Math.round(Math.hypot(state.chapter.targetPos.x - px, state.chapter.targetPos.z - pz) * 10)}m`;
+      document.getElementById('mission-obj').textContent = this.lang === 'en'
+        ? `→ Go ${dir}: ${state.chapter.objectiveEn}`
+        : `→ ${dir}: ${state.chapter.objectiveMl} — ${state.chapter.objectiveEn}`;
+      document.getElementById('mission-dist').textContent = this.formatDist(wd);
+      mocTag = `${state.chapter.chapterLabel} • WHERE TO GO`;
+      mocTitle = `${state.chapter.titleMl} — ${state.chapter.titleEn}`;
+      mocDesc = `Head ${dir} • ${state.chapter.objectiveEn}`;
+      mocDist = this.formatDist(wd);
     } else {
       document.getElementById('mission-chapter').textContent = 'FREE ROAM • ഫ്രീ റോം';
       document.getElementById('mission-title-ml').textContent = 'പാലക്കാട് പര്യടനം';
-      document.getElementById('mission-obj').textContent = 'Explore all 19 Palakkad hubs, side missions & bonus rings!';
+      document.getElementById('mission-obj').textContent = 'Explore all 24 Palakkad hubs, side missions & 12 bonus rings!';
       document.getElementById('mission-dist').textContent = '★';
     }
+    const mt = document.getElementById('moc-tag'), mti = document.getElementById('moc-title'), md = document.getElementById('moc-desc'), mds = document.getElementById('moc-dist');
+    if (mt) mt.textContent = mocTag;
+    if (mti) mti.textContent = mocTitle;
+    if (md) md.textContent = mocDesc;
+    if (mds) mds.textContent = mocDist;
 
     const cp = document.getElementById('context-prompt');
     if (state.prompt) {
@@ -485,39 +596,84 @@ export class PalakkadUI {
     } else cp.classList.add('hidden');
 
     this.drawMinimap(state, state.gpsTarget);
-    if (!document.getElementById('full-map-modal').classList.contains('hidden')) this.drawFullMap(state);
+    if (!document.getElementById('full-map-modal').classList.contains('hidden')) {
+      this.drawFullMap(state);
+    }
+  }
+
+  drawRouteChevrons(ctx, ax, ay, bx, by, spacing = 36, size = 5) {
+    const dx = bx - ax, dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    if (len < 16) return;
+    const ang = Math.atan2(dy, dx);
+    ctx.save();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2;
+    for (let d = spacing; d < len - 12; d += spacing) {
+      const t = d / len;
+      const x = ax + dx * t, y = ay + dy * t;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(-size, -size * 0.7);
+      ctx.lineTo(size * 0.6, 0);
+      ctx.lineTo(-size, size * 0.7);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   drawMinimap(state, gpsTarget) {
     const c = document.getElementById('minimap-canvas'), ctx = c.getContext('2d');
     const w = c.width, h = c.height;
     ctx.fillStyle = '#14261c'; ctx.fillRect(0, 0, w, h);
-    const vr = 230;
+    const vr = 320;
     const toM = (wx, wz) => [w * 0.5 + ((wx - state.pos.x) / (vr * 2)) * w, h * 0.5 + ((wz - state.pos.z) / (vr * 2)) * h];
     ctx.fillStyle = '#0e5a70';
-    const [lx1, ly1] = toM(-40, -420), [lx2, ly2] = toM(360, -315);
+    const [lx1, ly1] = toM(80, -790), [lx2, ly2] = toM(620, -580);
     ctx.fillRect(lx1, ly1, lx2 - lx1, ly2 - ly1);
     ctx.strokeStyle = '#1d7894'; ctx.lineWidth = 6;
     RIVERS.forEach((r) => {
       const [rx, ry] = toM(r.x, r.z);
       ctx.beginPath(); ctx.moveTo(rx - Math.sin(r.rotY) * 180, ry - Math.cos(r.rotY) * 180); ctx.lineTo(rx + Math.sin(r.rotY) * 180, ry + Math.cos(r.rotY) * 180); ctx.stroke();
     });
+    // Road dark casing + crisp inner fill
     HIGHWAY_SEGMENTS.forEach((s) => {
       const [ax, ay] = toM(s.ax, s.az), [bx, by] = toM(s.bx, s.bz);
-      ctx.strokeStyle = s.highway ? '#94a3b8' : '#526072'; ctx.lineWidth = s.highway ? 4 : 2.5;
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = s.highway ? 6.5 : 4.2;
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.strokeStyle = s.highway ? '#cbd5e1' : '#64748b'; ctx.lineWidth = s.highway ? 3.8 : 2.2;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    });
+    // Sultanpet roundabout ring
+    const [rbx, rby] = toM(40, 0);
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(rbx, rby, 4.5, 0, Math.PI * 2); ctx.stroke();
+    INTERACTABLES.forEach((it) => {
+      const [ix, iy] = toM(it.x, it.z);
+      if (ix >= 4 && ix <= w - 4 && iy >= 4 && iy <= h - 4) {
+        ctx.fillStyle = getPoiColor(it);
+        ctx.beginPath(); ctx.arc(ix, iy, 3.0, 0, Math.PI * 2); ctx.fill();
+      }
+    });
+    BONUS_CHECKPOINTS.forEach((cp, idx) => {
+      if (state.bonusCollected?.has(cp.id)) return;
+      const [cx, cy] = toM(cp.x, cp.z);
+      if (cx >= 0 && cx <= w && cy >= 0 && cy <= h) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = '#2dd4bf'; ctx.fillRect(-3, -3, 6, 6);
+        ctx.restore();
+      }
     });
     if (gpsTarget) {
       const [tx, ty] = toM(gpsTarget.x, gpsTarget.z);
       ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.5); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
-      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(Math.max(8, Math.min(w - 8, tx)), Math.max(8, Math.min(h - 8, ty)), 4.5, 0, Math.PI * 2); ctx.fill();
+      this.drawRouteChevrons(ctx, w * 0.5, h * 0.5, Math.max(8, Math.min(w - 8, tx)), Math.max(8, Math.min(h - 8, ty)), 28, 3.5);
+      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(Math.max(8, Math.min(w - 8, tx)), Math.max(8, Math.min(h - 8, ty)), 4.8, 0, Math.PI * 2); ctx.fill();
     }
-    BONUS_CHECKPOINTS.forEach((cp) => {
-      if (state.bonusCollected?.has(cp.id)) return;
-      const [cx, cy] = toM(cp.x, cp.z);
-      if (cx >= 0 && cx <= w && cy >= 0 && cy <= h) { ctx.fillStyle = '#2dd4bf'; ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fill(); }
-    });
     ctx.save(); ctx.translate(w * 0.5, h * 0.5); ctx.rotate(-state.heading + Math.PI);
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -6.5); ctx.lineTo(4.5, 5); ctx.lineTo(-4.5, 5); ctx.closePath(); ctx.fill(); ctx.restore();
   }
@@ -525,39 +681,170 @@ export class PalakkadUI {
   drawFullMap(state) {
     const c = document.getElementById('fullmap-canvas'), ctx = c.getContext('2d');
     const w = c.width, h = c.height;
-    ctx.fillStyle = '#12261a'; ctx.fillRect(0, 0, w, h);
     const toF = (wx, wz) => [((wx - WORLD_BOUNDS.minX) / (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX)) * w, ((wz - WORLD_BOUNDS.minZ) / (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ)) * h];
+
+    // 1. Detailed Palakkad Terrain Base & Elevation Bands
+    ctx.fillStyle = '#142a1d'; ctx.fillRect(0, 0, w, h);
+
+    // Subtle coordinate grid lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)'; ctx.lineWidth = 1;
+    for (let x = 0; x <= w; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y <= h; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+    // Paddy Plains around Kollengode & Chittur (SE)
+    const [ppX, ppY] = toF(430, 620);
+    const pg = ctx.createRadialGradient(ppX, ppY, 16, ppX, ppY, 175);
+    pg.addColorStop(0, 'rgba(74, 150, 68, 0.28)'); pg.addColorStop(1, 'rgba(74, 150, 68, 0)');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(ppX, ppY, 175, 0, Math.PI * 2); ctx.fill();
+
+    // Western Ghats Mountain Foothill Contour Shading (North, East-North, Far West)
+    ctx.fillStyle = 'rgba(30, 48, 38, 0.85)';
+    [[140, 65, 210, 62], [650, 75, 165, 58], [60, 490, 90, 150]].forEach(([cx, cy, rx, ry]) => {
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
+    ctx.font = '700 10px "Outfit", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('WESTERN GHATS HILLS', 165, 42);
+    ctx.fillText('PALAKKAD GAP PASS →', 690, 292);
+    ctx.fillStyle = 'rgba(134, 239, 172, 0.36)';
+    ctx.fillText('KOLLENGODE PADDY PLAINS', ppX, ppY + 115);
+
+    // Urban Built-Up Town Grid Blocks (Sultanpet, Chandranagar, Kalmandapam)
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+    [
+      [40, 0, 175, 145],
+      [295, -24, 95, 70],
+      [465, -72, 110, 82],
+      [695, -108, 140, 90]
+    ].forEach(([bx, bz, bw, bd]) => {
+      const [x1, y1] = toF(bx - bw * 0.5, bz - bd * 0.5);
+      const [x2, y2] = toF(bx + bw * 0.5, bz + bd * 0.5);
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+    });
+
+    // 2. Malampuzha Reservoir & Concrete Dam Wall + Rivers
     ctx.fillStyle = '#0e647d';
-    const [mx1, my1] = toF(-10, -405), [mx2, my2] = toF(370, -318);
+    const [mx1, my1] = toF(80, -790), [mx2, my2] = toF(620, -580);
     ctx.fillRect(mx1, my1, mx2 - mx1, my2 - my1);
-    ctx.strokeStyle = '#1b82a1'; ctx.lineWidth = 12;
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(mx1, my2); ctx.lineTo(mx2, my2); ctx.stroke();
+    ctx.fillStyle = '#bae6fd'; ctx.font = '700 9.5px "Outfit", sans-serif';
+    ctx.fillText('MALAMPUZHA RESERVOIR', (mx1 + mx2) * 0.5, (my1 + my2) * 0.5 + 3);
+
+    ctx.strokeStyle = '#1b82a1'; ctx.lineWidth = 9;
     RIVERS.forEach((r) => {
       const [rx, ry] = toF(r.x, r.z);
-      ctx.beginPath(); ctx.moveTo(rx - Math.sin(r.rotY) * 160, ry - Math.cos(r.rotY) * 160); ctx.lineTo(rx + Math.sin(r.rotY) * 160, ry + Math.cos(r.rotY) * 160); ctx.stroke();
+      const half = (r.len || 500) * 0.5 * (w / (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX));
+      ctx.beginPath(); ctx.moveTo(rx - Math.sin(r.rotY) * half, ry - Math.cos(r.rotY) * half); ctx.lineTo(rx + Math.sin(r.rotY) * half, ry + Math.cos(r.rotY) * half); ctx.stroke();
+      ctx.fillStyle = '#7dd3fc'; ctx.font = '600 9px "Outfit", sans-serif';
+      ctx.fillText(r.name === 'ഭാരതപ്പുഴ' ? 'Bharathapuzha River' : 'Kalpathy River', rx, ry - 8);
     });
+
+    // 3. Olavakkode Railway Line (dashed black/white sleepers)
+    const [rl1x, rl1y] = toF(-470, -355), [rl2x, rl2y] = toF(-110, -355);
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(rl1x, rl1y); ctx.lineTo(rl2x, rl2y); ctx.stroke();
+    ctx.save(); ctx.setLineDash([6, 6]); ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(rl1x, rl1y); ctx.lineTo(rl2x, rl2y); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '700 8px "JetBrains Mono", monospace';
+    ctx.fillText('RAILWAY', (rl1x + rl2x) * 0.5, rl1y - 5);
+
+    // 4. Multi-Lane Highway Network (dark casing + white/slate fill + NH lane dashes)
     HIGHWAY_SEGMENTS.forEach((s) => {
       const [ax, ay] = toF(s.ax, s.az), [bx, by] = toF(s.bx, s.bz);
-      ctx.strokeStyle = s.highway ? '#cbd5e1' : '#64748b'; ctx.lineWidth = s.highway ? 6 : 3.5;
+      ctx.strokeStyle = '#0b121c'; ctx.lineWidth = s.highway ? 8.5 : 5;
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.strokeStyle = s.highway ? '#cbd5e1' : '#64748b'; ctx.lineWidth = s.highway ? 5.2 : 2.8;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      if (s.highway) {
+        ctx.save(); ctx.setLineDash([6, 5]); ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.restore();
+      }
     });
-    BONUS_CHECKPOINTS.forEach((cp) => {
-      if (state.bonusCollected?.has(cp.id)) return;
+    // Highway Shield Pills
+    [
+      [560, -88, 'NH-544'],
+      [-230, 310, 'NH-544'],
+      [-495, -458, 'NH-966'],
+      [150, 88, 'BYPASS'],
+      [215, -370, 'DAM RD']
+    ].forEach(([hx, hz, tag]) => {
+      const [sx, sy] = toF(hx, hz);
+      ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.2;
+      ctx.fillRect(sx - 20, sy - 7, 40, 14); ctx.strokeRect(sx - 20, sy - 7, 40, 14);
+      ctx.fillStyle = '#fef08a'; ctx.font = '800 7.5px "JetBrains Mono", monospace';
+      ctx.fillText(tag, sx, sy + 2.5);
+    });
+
+    // Central Sultanpet roundabout
+    const [rbx, rby] = toF(40, 0);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(rbx, rby, 6, 0, Math.PI * 2); ctx.stroke();
+
+    // 5. Color-coded Interactables (Police, Hospital, Fuel, Garage, Safehouse, ATM, Mall)
+    INTERACTABLES.forEach((it) => {
+      const [ix, iy] = toF(it.x, it.z);
+      ctx.fillStyle = getPoiColor(it);
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(ix, iy, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+
+    // 6. All 12 Labeled Bonus Checkpoint Diamonds (CP 1..12 with ✓ when collected)
+    BONUS_CHECKPOINTS.forEach((cp, idx) => {
+      const done = state.bonusCollected?.has(cp.id);
       const [cx, cy] = toF(cp.x, cp.z);
-      ctx.fillStyle = '#2dd4bf'; ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = done ? '#10b981' : '#2dd4bf';
+      ctx.strokeStyle = '#082f49'; ctx.lineWidth = 1.4;
+      ctx.fillRect(-6, -6, 12, 12); ctx.strokeRect(-6, -6, 12, 12);
+      ctx.restore();
+      ctx.fillStyle = '#042f2e'; ctx.font = '800 7.5px "JetBrains Mono", monospace';
+      ctx.fillText(done ? '✓' : String(idx + 1), cx, cy + 2.6);
     });
+
+    // 7. Side Mission Badges (S1, S2, S3)
+    SIDE_MISSIONS.forEach((sm, idx) => {
+      const [sx, sy] = toF(sm.target.x, sm.target.z);
+      ctx.fillStyle = '#a855f7'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(sx, sy - 11, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = '800 7px "JetBrains Mono", monospace';
+      ctx.fillText(`S${idx + 1}`, sx, sy - 8.5);
+    });
+
+    // 8. Town Labels
     DISTRICTS.forEach((d) => {
       const [dx, dy] = toF(d.x, d.z);
-      ctx.fillStyle = '#fef3c7'; ctx.font = '700 10px "Outfit", sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(d.en, dx, dy - 7);
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.78)';
+      ctx.font = '700 9px "Outfit", sans-serif';
+      ctx.fillText(d.en, dx + 1, dy - 10);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillText(d.en, dx, dy - 11);
     });
-    ctx.textAlign = 'left';
+
+    // 9. GPS Route Line w/ Directional Arrows + Pulsing "NEXT →" Target Callout!
     const [px, py] = toF(state.pos.x, state.pos.z);
     if (state.gpsTarget) {
       const [tx, ty] = toF(state.gpsTarget.x, state.gpsTarget.z);
-      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]);
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
       ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(tx, ty, 7, 0, Math.PI * 2); ctx.fill();
+      this.drawRouteChevrons(ctx, px, py, tx, ty, 38, 5);
+      // Outer target halo
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(tx, ty, 13, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(tx, ty, 6.5, 0, Math.PI * 2); ctx.fill();
+      // Callout pill saying WHERE TO GO
+      const lbl = state.sideMission ? `GO: ${state.sideMission.titleEn}` : (state.gpsTarget.label || state.chapter?.titleEn || 'GPS PIN');
+      ctx.font = '800 9.5px "Outfit", sans-serif';
+      const tw = ctx.measureText(lbl).width + 14;
+      const lx = Math.max(tw * 0.5 + 4, Math.min(w - tw * 0.5 - 4, tx));
+      const ly = Math.max(22, ty - 22);
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.92)'; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5;
+      ctx.fillRect(lx - tw * 0.5, ly - 9, tw, 18); ctx.strokeRect(lx - tw * 0.5, ly - 9, tw, 18);
+      ctx.fillStyle = '#fef08a'; ctx.fillText(lbl, lx, ly + 3.2);
     }
+
+    // 10. Player Position Arrow
+    ctx.textAlign = 'left';
     ctx.save(); ctx.translate(px, py); ctx.rotate(-state.heading + Math.PI);
     ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 7); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();

@@ -189,7 +189,7 @@ export function createPlayerMesh() {
   const legR = makeLeg(1);
   bodyRoot.add(legL, legR);
 
-  g.userData = { bodyRoot, headGroup, legL, legR, armL, armR };
+  g.userData = { bodyRoot, headGroup, legL, legR, armL, armR, shirtMat };
   return g;
 }
 
@@ -516,6 +516,19 @@ export function createVehicle(type, opts = {}) {
     });
     [[-1.25, 2.8], [1.25, 2.8], [-1.25, -2.5], [1.25, -2.5]].forEach(([wx, wz]) => addWheel(g, wx, 0.58, wz, 0.58, 0.36));
     g.add(cab, cargo, frame, wind);
+  } else if (type === 'scooter') {
+    specs = { nameMl: 'കേരള സ്കൂട്ടർ', nameEn: 'City Scooter (KL-09)', maxSpeed: 28, accel: 26, turnRate: 3.1, radius: 1.1, mass: 0.7, fuelBurn: 0.14, regNo: 'KL-09-S-2218' };
+    addContactShadow(g, 1.1, 2.0, 0.04);
+    const bodyMat = new THREE.MeshPhysicalMaterial({ color: opts.color || 0x0f766e, metalness: 0.42, roughness: 0.22, clearcoat: 1.0 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 1.15), bodyMat); deck.position.y = 0.36;
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.28), bodyMat); apron.position.set(0, 0.68, 0.5); apron.rotation.x = -0.18;
+    const rear = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.4, 0.75), bodyMat); rear.position.set(0, 0.62, -0.35);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.68), new THREE.MeshStandardMaterial({ color: 0x1a1816 })); seat.position.set(0, 0.84, -0.25);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.1), chromeMat); bar.position.set(0, 1.06, 0.46);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), headMat); hl.position.set(0, 1.05, 0.54);
+    beams.push(addHeadlightBeam(g, 0, 1.02, 0.58, 9.5, 1.8));
+    addWheel(g, 0, 0.26, 0.58, 0.26, 0.12); addWheel(g, 0, 0.26, -0.56, 0.26, 0.12);
+    g.add(deck, apron, rear, seat, bar, hl);
   } else {
     specs = { nameMl: 'അംബാസഡർ ക്ലാസിക്', nameEn: 'Ambassador Classic (KL-09)', maxSpeed: 34, accel: 25, turnRate: 2.35, radius: 2.05, mass: 1.4, fuelBurn: 0.28, regNo: 'KL-09-AP-1408' };
     addContactShadow(g, 2.9, 5.2, 0.04);
@@ -528,24 +541,30 @@ export function createVehicle(type, opts = {}) {
     cabin.position.set(0, 1.42, -0.15); cabin.castShadow = true;
     const roofCap = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.15, 12, 1, false, 0, Math.PI), paint);
     roofCap.rotation.z = Math.PI / 2; roofCap.rotation.y = Math.PI / 2;
-    roofCap.scale.set(1, 0.18, 0.97);
-    roofCap.position.set(0, 1.74, -0.15);
-    const bumperF = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.15, 0.18), chromeMat);
-    bumperF.position.set(0, 0.48, 2.2);
+    roofCap.scale.set(1, 0.18, 0.97); roofCap.position.set(0, 1.74, -0.15);
+    const bumperF = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.15, 0.18), chromeMat); bumperF.position.set(0, 0.48, 2.2);
     const bumperR = bumperF.clone(); bumperR.position.z = -2.2;
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 0.08), glassMat);
-    wind.position.set(0, 1.42, 0.97); wind.rotation.x = -0.25;
+    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 0.08), glassMat); wind.position.set(0, 1.42, 0.97); wind.rotation.x = -0.25;
     [-0.72, 0.72].forEach((lx) => {
-      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), headMat);
-      hl.position.set(lx, 0.8, 2.16);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), headMat); hl.position.set(lx, 0.8, 2.16);
       beams.push(addHeadlightBeam(g, lx, 0.8, 2.2, 13, 2.3));
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.08), tailMat);
-      tl.position.set(lx, 0.8, -2.16);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.08), tailMat); tl.position.set(lx, 0.8, -2.16);
       g.add(hl, tl);
     });
     [[-0.98, 1.35], [0.98, 1.35], [-0.98, -1.35], [0.98, -1.35]].forEach(([wx, wz]) => addWheel(g, wx, 0.44, wz, 0.44, 0.28));
     g.add(body, cabin, roofCap, bumperF, bumperR, wind);
   }
+
+  // Amber Left/Right Turn Indicator Blinkers on every vehicle!
+  const indMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffaa00').multiplyScalar(2.4) });
+  const indL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), indMat);
+  const indR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), indMat);
+  const indW = type === 'bullet' || type === 'scooter' ? 0.36 : 0.82;
+  indL.position.set(-indW, 0.85, type === 'bus' || type === 'truck' ? 4.2 : 1.4);
+  indR.position.set(indW, 0.85, type === 'bus' || type === 'truck' ? 4.2 : 1.4);
+  indL.visible = false; indR.visible = false;
+  g.add(indL, indR);
+  g.userData.indL = indL; g.userData.indR = indR;
 
   return {
     type, mesh: g, beams, specs: { mass: 1.2, fuelBurn: 0.25, regNo: 'KL-09-AP-1408', ...specs },
@@ -561,13 +580,15 @@ export function spawnWorldEntities(scene) {
     { type: 'auto', x: 43.2, z: 14, rotY: Math.PI },
     { type: 'ambassador', x: 35.8, z: -12, rotY: 0, color: 0xf4eee2 },
     { type: 'bullet', x: 47.4, z: 10.5, rotY: -Math.PI * 0.42, color: 0x065f46 },
-    { type: 'bus', x: 72, z: 72, rotY: 0 },
-    { type: 'bus', x: 92, z: 72, rotY: Math.PI },
-    { type: 'truck', x: 240, z: -48, rotY: Math.PI / 2 },
-    { type: 'truck', x: 400, z: -55, rotY: -Math.PI / 2 },
-    { type: 'ambassador', x: -72, z: -64, rotY: -Math.PI / 2, color: 0x7f1d1d },
-    { type: 'auto', x: -64, z: 72, rotY: 0 },
-    { type: 'ambassador', x: 64, z: -90, rotY: Math.PI / 2, color: 0x1e3a5f }
+    { type: 'scooter', x: 46.8, z: 4.5, rotY: Math.PI, color: 0x1d4ed8 },
+    { type: 'bus', x: 118, z: 138, rotY: 0 },
+    { type: 'bus', x: 136, z: 138, rotY: Math.PI },
+    { type: 'truck', x: 440, z: -64, rotY: Math.PI / 2 },
+    { type: 'truck', x: 760, z: -115, rotY: -Math.PI / 2 },
+    { type: 'police', x: -58, z: -16, rotY: Math.PI / 2 },
+    { type: 'ambassador', x: -72, z: -255, rotY: -Math.PI / 2, color: 0x7f1d1d },
+    { type: 'auto', x: -120, z: 58, rotY: 0 },
+    { type: 'ambassador', x: 90, z: -175, rotY: Math.PI / 2, color: 0x1e3a5f }
   ].forEach((p) => {
     const v = createVehicle(p.type, { color: p.color });
     v.mesh.position.set(p.x, 0, p.z);

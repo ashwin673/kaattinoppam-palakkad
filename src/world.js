@@ -105,18 +105,20 @@ export function buildPalakkadWorld(scene, pbr) {
   const matAwningRed = new THREE.MeshStandardMaterial({ map: createAwningTexture('#9e241d', '#9e241d'), roughness: 0.8 });
   const matAwningStripe = new THREE.MeshStandardMaterial({ map: createAwningTexture('#9e241d', '#f2ece1'), roughness: 0.82 });
   const matAwningCream = new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.85 });
+  const shopTexA = createShopfrontTexture('#ffd082');
+  const shopTexB = createShopfrontTexture('#ffe0a8');
   const matShopGlassA = new THREE.MeshStandardMaterial({
-    map: createShopfrontTexture('#ffd082'),
+    map: shopTexA,
     emissive: new THREE.Color('#ffcb76'),
-    emissiveMap: createShopfrontTexture('#ffd082'),
+    emissiveMap: shopTexA,
     emissiveIntensity: 0.9,
     roughness: 0.15,
     metalness: 0.3
   });
   const matShopGlassB = new THREE.MeshStandardMaterial({
-    map: createShopfrontTexture('#ffe0a8'),
+    map: shopTexB,
     emissive: new THREE.Color('#ffd48c'),
-    emissiveMap: createShopfrontTexture('#ffe0a8'),
+    emissiveMap: shopTexB,
     emissiveIntensity: 0.85,
     roughness: 0.15,
     metalness: 0.3
@@ -683,13 +685,13 @@ export function buildPalakkadWorld(scene, pbr) {
     ]
   });
 
-  // Hero Avenue Streetlamps + Real Warm Light Pools + Overhead Power Lines!
+  // Hero Avenue Streetlamps + Real Warm Light Pools + Overhead Power Lines (2 hero PointLights for laptop/mobile FPS!)
   addKeralaStreetlamp(48.5, 16, -1, true);
-  addKeralaStreetlamp(48.5, -4, -1, true);
-  addKeralaStreetlamp(48.5, -24, -1, true);
+  addKeralaStreetlamp(48.5, -4, -1, false);
+  addKeralaStreetlamp(48.5, -24, -1, false);
   addKeralaStreetlamp(48.5, -48, -1, false);
   addKeralaStreetlamp(31.5, 18, 1, true);
-  addKeralaStreetlamp(31.5, -6, 1, true);
+  addKeralaStreetlamp(31.5, -6, 1, false);
   addKeralaStreetlamp(31.5, -28, 1, false);
   addKeralaStreetlamp(31.5, -52, 1, false);
 
@@ -715,6 +717,27 @@ export function buildPalakkadWorld(scene, pbr) {
   buildShadeTree(60.0, 18, 0.95);
   // Hero Thattukada pushcart on sidewalk beside Chayakkada!
   addThattukadaCart(49.0, 4.2);
+
+  // Authentic Kerala Bus Shelter with bench & glowing route sign on Sultanpet West side!
+  const shelter = new THREE.Group();
+  shelter.position.set(30.8, 0.22, 8.2);
+  const shRoof = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 5.4), new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.45, metalness: 0.3 }));
+  shRoof.position.y = 2.85; shRoof.castShadow = true;
+  const shBack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.85, 5.2), matChajja);
+  shBack.position.set(-1.1, 1.42, 0);
+  const shBench = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 4.4), matBark);
+  shBench.position.set(-0.6, 0.56, 0);
+  const shLegL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.85, 6), matLampGreen);
+  shLegL.position.set(1.0, 1.42, -2.35);
+  const shLegR = shLegL.clone(); shLegR.position.z = 2.35;
+  const shSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 0.65),
+    new THREE.MeshBasicMaterial({ map: createMalayalamSignTexture('ബസ് സ്റ്റോപ്പ് • സുൽത്താൻപേട്ട', 'BUS STOP • KSRTC ROUTE', { bg: '#064e3b', text: '#fef08a', sub: '#d1fae5', lightBox: false }) })
+  );
+  shSign.position.set(1.22, 2.85, 0);
+  shSign.rotation.y = Math.PI / 2;
+  shelter.add(shRoof, shBack, shBench, shLegL, shLegR, shSign);
+  scene.add(shelter);
 
   // Distant Hero Blinking Airplane Beacon gliding quietly across twilight sky!
   const planeGroup = new THREE.Group();
@@ -790,121 +813,28 @@ export function buildPalakkadWorld(scene, pbr) {
   });
 
   // =========================================================================
-  // LANDMARK 2: KSRTC STAND (x: 56..108, z: 54..108)
+  // LANDMARK 2: KSRTC STAND (aligned with story.js & district.js at 125, 145)
   // =========================================================================
   const depotRoof = new THREE.Mesh(
     new THREE.BoxGeometry(36, 0.9, 14),
     new THREE.MeshStandardMaterial({ color: 0xa61c1c, roughness: 0.45, metalness: 0.25 })
   );
-  depotRoof.position.set(82, 6.8, 72);
+  depotRoof.position.set(125, 6.8, 128);
   depotRoof.castShadow = true;
   scene.add(depotRoof);
-  [[66, 67], [82, 67], [98, 67], [66, 77], [82, 77], [98, 77]].forEach(([px, pz]) => {
+  [[109, 123], [125, 123], [141, 123], [109, 133], [125, 133], [141, 133]].forEach(([px, pz]) => {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 6.8, 10), matPlaster);
     col.position.set(px, 3.4, pz);
     col.castShadow = true;
     scene.add(col);
   });
-  addSign(82, 8.2, 65.0, 0, 14.5, 2.4, 'കെ.എസ്.ആർ.ടി.സി പാലക്കാട്', 'KSRTC BUS STAND', {
+  addSign(125, 8.2, 121.0, 0, 14.5, 2.4, 'കെ.എസ്.ആർ.ടി.സി പാലക്കാട്', 'KSRTC BUS STAND', {
     bg: '#450a0a', border: '#facc15', text: '#fef08a', sub: '#fef3c7', lightBox: false, emissiveColor: '#f59e0b', emissiveIntensity: 0.85
   });
 
-  // =========================================================================
-  // LANDMARK 3: KALPATHY HERITAGE VILLAGE (x: -108..-54, z: -108..-54)
-  // =========================================================================
-  [[-98, -94], [-98, -76], [-98, -58], [-62, -94], [-62, -58]].forEach(([hx, hz]) => {
-    buildGabledKeralaHouse(hx, hz, 11, 10, 4.9, { rotY: hx < -80 ? Math.PI / 2 : -Math.PI / 2, gableH: 2.3 });
-  });
-  const gopuram = new THREE.Group();
-  gopuram.position.set(-80, 0.2, -104);
-  const gColors = [0xfde68a, 0xf59e0b, 0xd97706, 0xb45309, 0x92400e];
-  for (let i = 0; i < 5; i++) {
-    const tier = new THREE.Mesh(
-      new THREE.BoxGeometry(11 - i * 1.7, 2.6, 7 - i * 1.0),
-      new THREE.MeshStandardMaterial({ color: gColors[i], roughness: 0.6 })
-    );
-    tier.position.y = 1.3 + i * 2.55;
-    tier.castShadow = true;
-    gopuram.add(tier);
-  }
-  scene.add(gopuram);
-  addBoxCollider(-80, -104, 11, 7);
-  addSign(-80, 5.2, -99.8, 0, 9.5, 2.0, 'കൽപ്പാത്തി അഗ്രഹാരം', 'KALPATHY HERITAGE VILLAGE', {
-    bg: '#faf6ee', text: '#9a3412', sub: '#292524', emissiveIntensity: 0.88
-  });
-  [[-87, -80], [-73, -80], [-87, -72], [-73, -72]].forEach(([lx, lz]) => addLampPillar(lx, lz, 1.15));
-
-  // =========================================================================
-  // LANDMARK 4: OLAVAKKODE MARKET (x: -108..-54, z: 54..108)
-  // =========================================================================
-  const tarpColors = [0x0284c7, 0xc2410c, 0x059669, 0xb45309];
-  for (let i = 0; i < 4; i++) {
-    const sx = -96 + (i % 2) * 32, sz = 66 + Math.floor(i / 2) * 26;
-    const stall = new THREE.Mesh(new THREE.BoxGeometry(10, 3.2, 8), matPlaster);
-    stall.position.set(sx, 1.8, sz);
-    scene.add(stall);
-    const tarp = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.28, 9.4), new THREE.MeshStandardMaterial({ color: tarpColors[i], roughness: 0.65 }));
-    tarp.position.set(sx, 3.6, sz);
-    tarp.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.08;
-    scene.add(tarp);
-    addBoxCollider(sx, sz, 10, 8);
-  }
-  addSign(-80, 6.2, 54, 0, 11, 2.2, 'ഒലവക്കോട് മാർക്കറ്റ്', 'OLAVAKKODE JUNCTION', {
-    bg: '#faf6ee', text: '#1d4ed8', sub: '#1e293b', emissiveIntensity: 0.9
-  });
-
-  // =========================================================================
-  // LANDMARK 5: SURESH WORKSHOP (x: 64, z: -78)
-  // =========================================================================
-  buildGabledKeralaHouse(78, -78, 16, 15, 6.4, {
-    rotY: -Math.PI / 2,
-    plasterColor: 0xd9dee3,
-    roofColor: 0x576370,
-    gableH: 2.5,
-    shopFront: true,
-    awningMat: matAwningCream,
-    glassMat: matShopGlassB,
-    signs: [{ ml: 'സുരേഷ് വർക്ക്ഷോപ്പ്', en: 'AUTO & BUS REPAIRS • ₹350', opts: { bg: '#eff6ff', text: '#0369a1', sub: '#0f172a' } }]
-  });
-  const bayPad = new THREE.Mesh(
-    new THREE.RingGeometry(3.2, 4.0, 32),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
-  );
-  bayPad.rotation.x = -Math.PI / 2;
-  bayPad.position.set(64, 0.24, -78);
-  scene.add(bayPad);
-
-  // =========================================================================
-  // LANDMARK 6: MALAMPUZHA RESERVOIR & DAM (z: -140..-240)
-  // =========================================================================
-  const lakeWaterMat = createReflectiveWaterMaterial();
-  waterMaterials.push(lakeWaterMat);
-  const lake = new THREE.Mesh(new THREE.PlaneGeometry(360, 120, 40, 20), lakeWaterMat);
-  lake.rotation.x = -Math.PI / 2;
-  lake.position.set(0, 0.2, -198);
-  scene.add(lake);
-
-  const damWall = new THREE.Mesh(new THREE.BoxGeometry(280, 19, 10), matSidewalk);
-  damWall.position.set(0, 9.2, -256);
-  scene.add(damWall);
-  addSign(0, 5.2, -133, 0, 13.5, 2.3, 'മലമ്പുഴ ഡാം റോഡ്', 'MALAMPUZHA RESERVOIR', {
-    bg: '#f0f9ff', text: '#0c4a6e', sub: '#1e293b', emissiveIntensity: 0.85
-  });
-
-  // =========================================================================
-  // SOFT MISTY WESTERN GHATS / PALAKKAD GAP HORIZON SILHOUETTE
-  // =========================================================================
-  const mountainMat = new THREE.MeshStandardMaterial({ color: 0x222c38, roughness: 0.96, metalness: 0.0 });
-  for (let i = 0; i < 36; i++) {
-    const ang = (i / 36) * Math.PI * 2;
-    const isGap = Math.abs(Math.atan2(Math.sin(ang + 2.38), Math.cos(ang + 2.38))) < 0.34;
-    const rad = 365 + rand() * 85;
-    const h = isGap ? 26 + rand() * 20 : 78 + rand() * 98;
-    const r = isGap ? 56 + rand() * 20 : 74 + rand() * 48;
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), mountainMat);
-    peak.position.set(Math.cos(ang) * rad, h * 0.42 - 6, Math.sin(ang) * rad);
-    scene.add(peak);
-  }
+  // Note: Expanded Kalpathy (-55,-265), Olavakkode (-290,-310), Suresh Workshop (86,-185),
+  // Malampuzha Reservoir (350,-685), Police HQ, Hospital, Mall, Kanjikode & outer Western Ghats
+  // ring (radius ~1,140) are built in src/district.js so there are no duplicate landmarks or walls!
 
   // Subtle Atmospheric Horizon God-Ray Shafts (gentle & photographic — never overpowering!)
   const volumetricGroup = new THREE.Group();
@@ -935,12 +865,14 @@ export function buildPalakkadWorld(scene, pbr) {
     ROAD_COORDS.some((rc) => Math.abs(x - rc) < ROAD_WIDTH * 0.72 || Math.abs(z - rc) < ROAD_WIDTH * 0.72);
   const isInsideLandmark = (x, z) =>
     (Math.abs(x) < 34 && Math.abs(z) < 34) ||
+    Math.hypot(x - 40, z) < 24 ||
     (x > 46 && x < 108 && z > -38 && z < 32) ||
     (x > 16 && x < 34 && z > -30 && z < 30) ||
-    (x > 52 && x < 112 && z > 52 && z < 112) ||
-    (x > -112 && x < -50 && z > -114 && z < -50) ||
-    (x > -112 && x < -50 && z > 50 && z < 112) ||
-    (x > 56 && x < 92 && z > -94 && z < -62) ||
+    (x > 100 && x < 152 && z > 112 && z < 154) ||
+    (x > -90 && x < -36 && z > -50 && z < 0) ||
+    (x > 74 && x < 142 && z > -142 && z < -42) ||
+    (x > -162 && x < -108 && z > 12 && z < 64) ||
+    (x > -18 && x < 18 && z > -160 && z < -112) ||
     z < -136;
 
   for (let i = 0; i < 650 && palmCoords.length < 240; i++) {
@@ -1185,15 +1117,21 @@ export function buildPalakkadWorld(scene, pbr) {
     moteMat.opacity = lutKey === 'monsoon' ? 0.52 : 0.28;
   };
 
-  const applyDayNight = (dn) => {
+  let pointLightsEnabled = true;
+  const applyDayNight = (dn, hour = 9.5) => {
     const lit = dn.lampLit;
+    const shopsOpen = hour >= 5.5 && hour <= 23.0;
+    const shopGlow = shopsOpen ? (0.04 + lit * 0.9) : 0.08;
     poolMaterials.forEach((pm) => { pm.opacity = 0.56 * lit; });
-    heroPointLights.forEach((pl) => { pl.intensity = 42 * lit; });
+    heroPointLights.forEach((pl) => {
+      pl.visible = pointLightsEnabled && lit > 0.05;
+      pl.intensity = pointLightsEnabled ? 42 * lit : 0;
+    });
     matLampBulb.color.setHex(lit > 0.15 ? 0xfff4d8 : 0xd0d4da).multiplyScalar(lit > 0.15 ? 0.9 + lit * 1.1 : 1.0);
-    matShopGlassA.emissiveIntensity = 0.04 + lit * 0.9;
-    matShopGlassB.emissiveIntensity = 0.04 + lit * 0.85;
-    matWindowLit.emissiveIntensity = 0.05 + lit * 1.0;
-    matFacade.emissiveIntensity = 0.04 + lit * 0.92;
+    matShopGlassA.emissiveIntensity = shopGlow;
+    matShopGlassB.emissiveIntensity = shopGlow * 0.94;
+    matWindowLit.emissiveIntensity = 0.05 + lit * (shopsOpen ? 1.0 : 0.35);
+    matFacade.emissiveIntensity = 0.04 + lit * (shopsOpen ? 0.92 : 0.35);
     volumetricMaterials.forEach((vm) => {
       vm.uniforms.uBaseAlpha.value = dn.shaft * Math.max(0.1, lit);
       vm.uniforms.uColor.value.copy(dn.isDay ? dn.sunCol : new THREE.Color('#ffe0ad'));
@@ -1212,6 +1150,7 @@ export function buildPalakkadWorld(scene, pbr) {
     update,
     applyLUTColors,
     applyDayNight,
+    setPointLightsEnabled: (enabled) => { pointLightsEnabled = !!enabled; },
     setBeaconTarget: (pos) => {
       beaconGroup.visible = !!pos;
       if (pos) beaconGroup.position.set(pos.x, 0, pos.z);

@@ -173,7 +173,9 @@ export class PalakkadAudio {
         u.volume = 0.65;
         u.lang = 'en-IN';
         window.speechSynthesis.speak(u);
-      } catch {}
+      } catch (err) {
+        console.warn('Speech synthesis unavailable:', err?.message || err);
+      }
     }
   }
 

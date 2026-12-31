@@ -25,7 +25,7 @@
           <span class="en-title">KAATTINOPPAM</span>
         </h1>
         <p class="title-tagline">
-          A 12-chapter crime thriller across 19 real Palakkad hubs — Palakkad Fort, Sultanpet, Victoria College, Stadium Bypass, Kalmandapam, Chandranagar, Olavakkode, Malampuzha, Walayar, Chittur, Kollengode, Alathur, Ottapalam &amp; Mannarkkad.
+          A 5-Act, 12-chapter crime thriller across 24 real Palakkad hubs — Palakkad Fort, Sultanpet Roundabout, Police Station, Shopping Complex, Victoria College, Stadium Bypass, Kalmandapam, Chandranagar, Kanjikode, Olavakkode, Malampuzha, Walayar, Chittur, Kollengode, Alathur, Ottapalam &amp; Mannarkkad.
         </p>
         <div class="title-actions">
           <button id="btn-play" class="btn-primary">
@@ -41,16 +41,31 @@
           <button id="btn-lang-title" class="btn-ghost"><span id="lang-title-label">ML + EN</span></button>
         </div>
         <div id="story-preview-box" class="story-preview hidden">
-          <h3 class="story-preview-heading">കൽപ്പാത്തിയുടെ വെളിച്ചം — The Light of Kalpathy (12 Chapters)</h3>
+          <h3 class="story-preview-heading">കൽപ്പാത്തിയുടെ വെളിച്ചം — The Light of Kalpathy (5 Acts • 12 Chapters)</h3>
           <p>
-            Play as <strong>Arjun (അർജുൻ)</strong> returning home for the Kalpathy Ratholsavam. When the temple’s Brass Lamp &amp; QR ledger vanish, fixer <strong>Varghese "Churam"</strong> frames your uncle <strong>Ravi Chettan</strong>. Trace mule UPI accounts through Victoria College, Kalpathy, Olavakkode Railway, Stadium Bypass, Kalmandapam, Chandranagar, District Hospital, Malampuzha Dam, Walayar NH-544 &amp; Ottapalam Bharathapuzha!
+            Play as <strong>Arjun (അർജുൻ)</strong> returning home for the Kalpathy Ratholsavam. When the temple’s Brass Lamp &amp; QR ledger vanish, fixer <strong>Varghese "Churam"</strong> frames your uncle <strong>Ravi Chettan</strong>. Trace mule UPI accounts through Victoria College, Kalpathy, Olavakkode Railway, Stadium Bypass, Kalmandapam, Chandranagar, Kanjikode, District Hospital, Malampuzha Dam, Walayar NH-544 &amp; Ottapalam Bharathapuzha!
           </p>
         </div>
         <div class="tech-pills">
-          <span>24h Day/Night</span><span>Weather &amp; Storms</span><span>Crash Physics</span><span>Police e-Challan</span><span>PalPay UPI</span><span>FP / TP Camera</span><span>Save System</span><span>മലയാളം</span>
+          <span>Intro Cutscene</span><span>2,100×1,940 Map</span><span>24h Day/Night</span><span>Weather &amp; Storms</span><span>Crash Physics</span><span>Police e-Challan</span><span>PalPay UPI</span><span>FP / TP Camera</span><span>മലയാളം</span>
         </div>
       </div>
     </section>
+
+    <!-- Cinematic Opening Cutscene Overlay -->
+    <div id="cutscene-overlay" class="cutscene-overlay hidden" aria-label="Intro Cutscene">
+      <div id="cs-black" class="cs-black"></div>
+      <div class="cs-bar cs-bar-top">
+        <div id="cs-top-label" class="cs-top-label"></div>
+        <button id="btn-skip-cutscene" class="cs-skip-btn" type="button">Skip Cutscene (Esc / Space) ▸</button>
+      </div>
+      <div id="cs-center-title" class="cs-center-title"></div>
+      <div class="cs-bar cs-bar-bottom">
+        <div id="cs-speaker" class="cs-speaker"></div>
+        <div id="cs-sub-ml" class="cs-sub-ml"></div>
+        <div id="cs-sub-en" class="cs-sub-en"></div>
+      </div>
+    </div>
 
     <!-- Main Active HUD -->
     <div id="hud" class="hud hidden">
@@ -81,11 +96,11 @@
       <div class="hud-top-center">
         <div id="mission-banner" class="mission-banner">
           <div class="mission-chapter-row">
-            <span id="mission-chapter" class="mission-chapter">CHAPTER 1 / 12</span>
+            <span id="mission-chapter" class="mission-chapter">ACT I • CH 1 / 12</span>
             <span id="mission-dist" class="mission-dist mono-num">0m</span>
           </div>
           <div id="mission-title-ml" class="mission-title-ml">ചായക്കടയിലെ പ്രഭാതം</div>
-          <div id="mission-obj" class="mission-obj">Walk to Rajan's Chayakkada &amp; pay ₹20 via PalPay UPI.</div>
+          <div id="mission-obj" class="mission-obj">Pay ₹20 at Rajan's Chayakkada via PalPay UPI.</div>
         </div>
       </div>
 
@@ -97,8 +112,8 @@
         <div class="wallet-card">
           <div class="wallet-row"><span class="wallet-tag">BANK</span><span id="hud-bank" class="wallet-amount mono-num">₹1,250</span></div>
           <div class="wallet-sub">Cash: <strong id="hud-cash" class="mono-num">₹650</strong> • <span id="hud-challan-badge" style="color:#fca5a5;">0 Challan</span></div>
-          <div class="wallet-sub"><span id="hud-time" class="mono-num">09:30 AM</span> • <span id="hud-lut-chip">രാവിലെ</span> • <span id="hud-weather-chip">Clear</span></div>
-          <div class="wallet-sub" style="color:#5eead4;"><span id="hud-cp-count" class="mono-num">Checkpoints: 0/10</span></div>
+          <div class="wallet-sub"><span id="hud-time" class="mono-num">--:--</span> <span id="hud-time-mode" class="time-live-chip">LIVE</span> • <span id="hud-lut-chip">പകൽ</span> • <span id="hud-weather-chip">Clear</span></div>
+          <div class="wallet-sub" style="color:#5eead4;"><span id="hud-cp-count" class="mono-num">Checkpoints: 0/12</span></div>
         </div>
         <div class="quick-actions">
           <button id="btn-open-map" class="hud-btn" title="Palakkad Map (P)"><span class="key-hint">P</span><span>Map</span></button>
@@ -265,12 +280,13 @@
           <button id="btn-close-gfx" class="icon-close">✕</button>
         </div>
         <div class="gfx-section">
-          <label class="gfx-label">Time of Day • <strong id="val-tod" class="mono-num">09:30 AM</strong></label>
-          <input type="range" id="rng-tod" min="0" max="23.98" step="0.05" value="9.5" style="width:100%;accent-color:#f6c453;margin-bottom:6px;" />
-          <label class="toggle-row" style="margin-bottom:8px;"><span>Auto 24h Cycle</span><input type="checkbox" id="chk-auto-time" checked /></label>
+          <label class="gfx-label">Time of Day • <strong id="val-tod" class="mono-num">--:--</strong></label>
+          <input type="range" id="rng-tod" min="0" max="23.98" step="0.05" value="12" style="width:100%;accent-color:#f6c453;margin-bottom:6px;" />
+          <label class="toggle-row" style="margin-bottom:5px;"><span>Sync Live Local Time</span><input type="checkbox" id="chk-live-time" checked /></label>
+          <label class="toggle-row" style="margin-bottom:8px;"><span>Fast 24h Cycle (Demo)</span><input type="checkbox" id="chk-auto-time" /></label>
           <div class="lut-grid">
             <button class="lut-btn" data-time="6.45">പുലരി<br/><span>Dawn 06:25</span></button>
-            <button class="lut-btn active" data-time="9.5">രാവിലെ<br/><span>Morning 09:30</span></button>
+            <button class="lut-btn" data-time="9.5">രാവിലെ<br/><span>Morning 09:30</span></button>
             <button class="lut-btn" data-time="12.5">ഉച്ച<br/><span>Noon 12:30</span></button>
             <button class="lut-btn" data-time="17.5">പൊൻവെയിൽ<br/><span>Golden 17:30</span></button>
             <button class="lut-btn" data-time="19.25">സന്ധ്യ<br/><span>Dusk 19:15</span></button>
@@ -288,8 +304,9 @@
         </div>
         <div class="gfx-section">
           <label class="gfx-label">Performance Quality</label>
-          <div class="lut-grid" style="grid-template-columns:repeat(4,1fr);">
+          <div class="lut-grid gfx-preset-grid">
             <button class="lut-btn qual-btn active" data-quality="auto">Auto</button>
+            <button class="lut-btn qual-btn" data-quality="ultra">Ultra</button>
             <button class="lut-btn qual-btn" data-quality="high">High</button>
             <button class="lut-btn qual-btn" data-quality="med">Med</button>
             <button class="lut-btn qual-btn" data-quality="low">Low</button>
@@ -308,20 +325,44 @@
         </div>
       </aside>
 
-      <!-- Full-Screen Interactive Palakkad District Map (P) + Side Missions -->
+      <!-- Full-Screen Interactive Palakkad District Map (P) + Side Missions & Checkpoints -->
       <div id="full-map-modal" class="map-modal hidden" aria-label="Palakkad District Map">
         <div class="map-shell">
           <div class="map-header">
-            <div><div class="gfx-title">പാലക്കാട് ജില്ലാ മാപ്പ് • Palakkad District GPS</div><div class="gfx-sub">Click map for custom GPS pin • Fast Travel • Launch Side Missions</div></div>
+            <div><div class="gfx-title">പാലക്കാട് ജില്ലാ മാപ്പ് • Palakkad District GPS</div><div class="gfx-sub">Detailed roads, terrain, checkpoints &amp; directions • Click map to pin • Fast Travel</div></div>
             <button id="btn-close-map" class="icon-close">✕</button>
+          </div>
+          <div id="map-objective-card" class="map-objective-card">
+            <div class="moc-left">
+              <div id="moc-tag" class="moc-tag">WHERE TO GO NEXT • അടുത്ത ലക്ഷ്യം</div>
+              <div id="moc-title" class="moc-title">Rajan's Chayakkada</div>
+              <div id="moc-desc" class="moc-desc">Head towards Sultanpet</div>
+            </div>
+            <div id="moc-dist" class="moc-dist">0m</div>
           </div>
           <div class="map-body">
             <canvas id="fullmap-canvas" width="760" height="620"></canvas>
             <div class="map-sidebar">
+              <div class="gfx-label">Checkpoints (12 Rings)</div>
+              <div id="map-checkpoint-list" class="map-town-list" style="margin-bottom:8px;"></div>
               <div class="gfx-label">Side Missions</div>
               <div id="map-side-list" class="map-town-list" style="margin-bottom:8px;"></div>
-              <div class="gfx-label">19 Towns &amp; Landmarks</div>
+              <div class="gfx-label">24 Towns &amp; Landmarks</div>
               <div id="map-town-list" class="map-town-list"></div>
+              <div class="map-legend">
+                <div class="map-legend-grid">
+                  <div class="map-legend-item"><i style="background:#fbbf24;"></i>Mission / GPS</div>
+                  <div class="map-legend-item"><i style="background:#2dd4bf;"></i>Checkpoint</div>
+                  <div class="map-legend-item"><i style="background:#3b82f6;"></i>Police HQ</div>
+                  <div class="map-legend-item"><i style="background:#ef4444;"></i>Hospital</div>
+                  <div class="map-legend-item"><i style="background:#f97316;"></i>Petrol Pump</div>
+                  <div class="map-legend-item"><i style="background:#06b6d4;"></i>Garage</div>
+                  <div class="map-legend-item"><i style="background:#22c55e;"></i>Safehouse</div>
+                  <div class="map-legend-item"><i style="background:#eab308;"></i>ATM</div>
+                  <div class="map-legend-item"><i style="background:#a855f7;"></i>Shopping</div>
+                  <div class="map-legend-item"><i style="background:#f472b6;"></i>Shops / QR</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -344,9 +385,9 @@
       <!-- Ending Modal -->
       <div id="ending-modal" class="overlay-screen hidden">
         <div class="ending-card">
-          <div class="title-eyebrow">CHAPTER 12 / 12 COMPLETE</div>
+          <div class="title-eyebrow">ACT V • CHAPTER 12 / 12 COMPLETE</div>
           <h2 class="ml-title">കൽപ്പാത്തി പ്രകാശിച്ചു!</h2>
-          <p class="ending-copy">With Varghese arrested and Ravi Chettan cleared, Palakkad celebrates Ratholsavam across Kalpathy, Malampuzha &amp; Ottapalam. Keep roaming, completing side missions, and clearing district checkpoints!</p>
+          <p class="ending-copy">With Varghese arrested and Ravi Chettan cleared, Palakkad celebrates Ratholsavam across Kalpathy, Malampuzha &amp; Ottapalam. Keep roaming all 24 hubs, completing side missions, and clearing district checkpoints!</p>
           <div class="ending-stats mono-num"><div>Bank: <strong id="end-cash">₹0</strong></div><div>UPI Txns: <strong id="end-tx">0</strong></div></div>
           <div class="title-actions">
             <button id="btn-free-roam" class="btn-primary">Free Roam Palakkad</button>
