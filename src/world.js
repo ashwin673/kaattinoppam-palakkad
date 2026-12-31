@@ -124,15 +124,16 @@ export function buildPalakkadWorld(scene, pbr) {
     metalness: 0.3
   });
   const matLampGreen = new THREE.MeshStandardMaterial({ color: 0x114536, metalness: 0.55, roughness: 0.4 });
-  const matLampBulb = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff4d8').multiplyScalar(1.85) });
+  const matLampBulb = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff2d6').multiplyScalar(1.18) });
   const matPool = new THREE.MeshBasicMaterial({
     map: pbr.lightPool,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.34,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   });
   poolMaterials.push(matPool);
+  const roadMats = [matAsphaltPlain];
 
   // 1. Base Ground Terrain
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1150, 1150), matTerrain);
@@ -156,6 +157,7 @@ export function buildPalakkadWorld(scene, pbr) {
     nsMat.map.repeat.set(1, 14);
     nsMat.roughnessMap.needsUpdate = true;
     nsMat.roughnessMap.repeat.set(1, 14);
+    roadMats.push(nsMat);
 
     const nsGeo = new THREE.PlaneGeometry(ROAD_WIDTH, roadSpan);
     const nsMesh = new THREE.Mesh(nsGeo, nsMat);
@@ -812,6 +814,33 @@ export function buildPalakkadWorld(scene, pbr) {
     addLampPillar(bx * 0.78, bz * 0.78, 1.0);
   });
 
+  // Explorable Palakkad Fort Interior: cross stone walkways, heritage pavilion, benches & plaque!
+  const fWalkX = new THREE.Mesh(new THREE.BoxGeometry(36, 0.14, 4.2), matSidewalk);
+  fWalkX.position.set(0, 0.68, 0); fWalkX.receiveShadow = true;
+  const fWalkZ = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 36), matSidewalk);
+  fWalkZ.position.set(0, 0.68, 0); fWalkZ.receiveShadow = true;
+  scene.add(fWalkX, fWalkZ);
+  // Central stone lawn plinth & Kerala tiled museum pavilion
+  const fPavPlinth = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.55, 8.8), matLaterite);
+  fPavPlinth.position.set(-8.5, 0.88, -8.5);
+  const fPavBody = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.2, 7.0), matPlaster);
+  fPavBody.position.set(-8.5, 3.2, -8.5); fPavBody.castShadow = true;
+  const fPavRoof = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.8, 4), matTerracotta);
+  fPavRoof.rotation.y = Math.PI / 4; fPavRoof.position.set(-8.5, 6.7, -8.5);
+  scene.add(fPavPlinth, fPavBody, fPavRoof);
+  addBoxCollider(-8.5, -8.5, 10.0, 7.4);
+  // Shaded courtyard benches & inner palms
+  [[-6, 10], [6, 10], [10, -8]].forEach(([bx, bz]) => {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.52, 0.82), matBark);
+    bench.position.set(bx, 0.9, bz); bench.castShadow = true;
+    scene.add(bench);
+  });
+  buildDetailedPalm(10.5, 10.5, 0.95, 2.4);
+  buildDetailedPalm(-12.5, 11.5, 1.0, -0.5);
+  addSign(0, 2.1, -18.2, 0, 8.5, 1.65, 'ടിപ്പു സുൽത്താൻ കോട്ട • 1766', 'TIPU FORT MUSEUM & COURTYARD', {
+    bg: '#3f190e', border: '#f5b041', text: '#ffe8b0', sub: '#fde68a', lightBox: false
+  });
+
   // =========================================================================
   // LANDMARK 2: KSRTC STAND (aligned with story.js & district.js at 125, 145)
   // =========================================================================
@@ -1118,22 +1147,27 @@ export function buildPalakkadWorld(scene, pbr) {
   };
 
   let pointLightsEnabled = true;
-  const applyDayNight = (dn, hour = 9.5) => {
+  const applyDayNight = (dn, hour = 9.5, isWet = false) => {
     const lit = dn.lampLit;
     const shopsOpen = hour >= 5.5 && hour <= 23.0;
-    const shopGlow = shopsOpen ? (0.04 + lit * 0.9) : 0.08;
-    poolMaterials.forEach((pm) => { pm.opacity = 0.56 * lit; });
+    const shopGlow = shopsOpen ? (0.04 + lit * 0.65) : 0.06;
+    poolMaterials.forEach((pm) => { pm.opacity = (isWet ? 0.42 : 0.30) * lit; });
     heroPointLights.forEach((pl) => {
       pl.visible = pointLightsEnabled && lit > 0.05;
-      pl.intensity = pointLightsEnabled ? 42 * lit : 0;
+      pl.intensity = pointLightsEnabled ? 26 * lit : 0;
     });
-    matLampBulb.color.setHex(lit > 0.15 ? 0xfff4d8 : 0xd0d4da).multiplyScalar(lit > 0.15 ? 0.9 + lit * 1.1 : 1.0);
+    matLampBulb.color.setHex(lit > 0.15 ? 0xfff2d6 : 0xd0d4da).multiplyScalar(lit > 0.15 ? 0.85 + lit * 0.48 : 1.0);
     matShopGlassA.emissiveIntensity = shopGlow;
-    matShopGlassB.emissiveIntensity = shopGlow * 0.94;
-    matWindowLit.emissiveIntensity = 0.05 + lit * (shopsOpen ? 1.0 : 0.35);
-    matFacade.emissiveIntensity = 0.04 + lit * (shopsOpen ? 0.92 : 0.35);
+    matShopGlassB.emissiveIntensity = shopGlow * 0.92;
+    matWindowLit.emissiveIntensity = 0.05 + lit * (shopsOpen ? 0.72 : 0.25);
+    matFacade.emissiveIntensity = 0.04 + lit * (shopsOpen ? 0.68 : 0.25);
+    roadMats.forEach((rm) => {
+      rm.roughness = isWet ? 0.24 : 0.68;
+      rm.metalness = isWet ? 0.36 : 0.16;
+      rm.envMapIntensity = isWet ? 2.15 : 1.45;
+    });
     volumetricMaterials.forEach((vm) => {
-      vm.uniforms.uBaseAlpha.value = dn.shaft * Math.max(0.1, lit);
+      vm.uniforms.uBaseAlpha.value = dn.shaft * Math.max(0.08, lit) * 0.78;
       vm.uniforms.uColor.value.copy(dn.isDay ? dn.sunCol : new THREE.Color('#ffe0ad'));
     });
     waterMaterials.forEach((wm) => {

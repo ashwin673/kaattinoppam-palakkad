@@ -96,6 +96,9 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   const checkpointMeshes = [];
   const bonusCollected = new Set();
   const chunks = [];
+  const colliders = [];
+  const circleColliders = [{ x: 40, z: 0, r: 7.5 }]; // Solid Sultanpet Roundabout central island!
+  const addDistBox = (x, z, w, d) => colliders.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
 
   const registerChunk = (obj, cx, cz, viewDist = 520) => {
     chunks.push({ obj, cx, cz, viewDist });
@@ -121,6 +124,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   scene.add(outerGround);
 
   // 2. Render ALL multi-lane highway segments
+  const roadMats = [];
   HIGHWAY_SEGMENTS.forEach((seg) => {
     const dx = seg.bx - seg.ax, dz = seg.bz - seg.az;
     const len = Math.hypot(dx, dz);
@@ -129,6 +133,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
       roughness: 0.68,
       metalness: 0.15
     });
+    roadMats.push(mat);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(seg.w, len + seg.w * 0.45), mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.rotation.z = -Math.atan2(dx, dz);
@@ -551,6 +556,40 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   scene.add(makeArch(350, -540, -0.45, 'മലമ്പുഴ ഡാം ഗാർഡൻ', 'MALAMPUZHA DAM ROAD', '#0369a1'));
   scene.add(makeArch(40, 28, 0, '← കോട്ട • ↑ മലമ്പുഴ • വാളയാർ NH-544 →', 'SULTANPET JUNCTION', '#065f46'));
 
+  // Complete Malampuzha Dam Gardens: landscaped lawns, circular fountain, benches, viewing deck & flowerbeds!
+  const garden = new THREE.Group();
+  const lawnMat = new THREE.MeshStandardMaterial({ color: 0x2e6f31, roughness: 0.92 });
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(118, 0.28, 48), lawnMat);
+  lawn.position.set(350, 0.14, -562); lawn.receiveShadow = true;
+  const walkway = new THREE.Mesh(new THREE.BoxGeometry(112, 0.34, 6.2), matGranite);
+  walkway.position.set(350, 0.17, -562);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(84, 0.45, 5.5), matWall);
+  deck.position.set(350, 0.26, -582);
+  const fRing = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.65, 10, 28), matGranite);
+  fRing.rotation.x = Math.PI / 2; fRing.position.set(350, 0.65, -562);
+  const fWater = new THREE.Mesh(new THREE.CircleGeometry(5.8, 24), lakeMat);
+  fWater.rotation.x = -Math.PI / 2; fWater.position.set(350, 0.56, -562);
+  const fCore = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 3.2, 10), matWall);
+  fCore.position.set(350, 1.8, -562);
+  garden.add(lawn, walkway, deck, fRing, fWater, fCore);
+  [318, 336, 364, 382].forEach((bx) => {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.65, 0.95), matDarkWood);
+    bench.position.set(bx, 0.56, -554);
+    const flower = new THREE.Mesh(new THREE.BoxGeometry(10, 0.5, 4.2), new THREE.MeshStandardMaterial({ color: bx % 4 === 0 ? 0xd946ef : 0xf59e0b, roughness: 0.85 }));
+    flower.position.set(bx, 0.42, -572);
+    garden.add(bench, flower);
+  });
+  scene.add(garden);
+  registerChunk(garden, 350, -562, 620);
+
+  // Solid colliders for major landmarks (offset behind interaction fronts so doors stay reachable!)
+  addDistBox(-62, -31, 16, 8);   // Police Station building
+  addDistBox(108, -72, 26, 12);  // Shopping Complex building
+  addDistBox(96, -125, 22, 10);  // District Hospital building
+  addDistBox(-135, 32, 14, 8);   // Safehouse Villa
+  addDistBox(350, -592, 520, 14); // Malampuzha concrete dam wall
+  addDistBox(350, -562, 12.2, 12.2); // Malampuzha garden fountain center
+
   // Olavakkode Railway Tracks + Express Train Coaches!
   const trackBed = new THREE.Mesh(new THREE.BoxGeometry(360, 0.28, 7.2), matGranite);
   trackBed.position.set(-290, 0.14, -355);
@@ -571,7 +610,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     const x = (Math.random() - 0.5) * 2000;
     const z = (Math.random() - 0.5) * 1850 + 40;
     if (Math.abs(x) < 175 && Math.abs(z) < 175) continue;
-    if (z < -560 && x > 60 && x < 640) continue;
+    if (z < -540 && x > 60 && x < 640) continue;
     palmPositions.push({ x, z, s: 1.0 + Math.random() * 0.85, rot: Math.random() * Math.PI * 2 });
   }
   const tGeo = new THREE.CylinderGeometry(0.22, 0.38, 12, 5).translate(0, 6, 0);
@@ -628,6 +667,9 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   return {
     totalExtraInstances: palmPositions.length * 2,
     bonusCollected,
+    colliders,
+    circleColliders,
+    roadMats,
     update,
     waterMats
   };

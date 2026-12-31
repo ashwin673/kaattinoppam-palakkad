@@ -109,19 +109,9 @@ export class IntroCutscene {
     if (this.enEl) this.enEl.textContent = shot.en || '';
     if (this.blackEl) this.blackEl.style.opacity = shot.fadeBlack > 0 ? '1' : '0';
 
-    if (shot.en && this.lastSpokenIdx !== this.shotIdx && this.audio && !this.audio.muted && 'speechSynthesis' in window) {
+    if ((shot.ml || shot.en) && this.lastSpokenIdx !== this.shotIdx && this.audio) {
       this.lastSpokenIdx = this.shotIdx;
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(shot.en);
-        u.rate = 0.98;
-        u.pitch = shot.speaker.includes('Meera') ? 1.15 : shot.speaker.includes('Rajan') ? 0.88 : 1.0;
-        u.volume = 0.55;
-        u.lang = 'en-IN';
-        window.speechSynthesis.speak(u);
-      } catch (err) {
-        console.warn('Cutscene voice unavailable:', err?.message || err);
-      }
+      this.audio.speakDialogue({ ml: shot.ml, en: shot.en, speaker: shot.speaker });
     }
   }
 

@@ -15,6 +15,18 @@ export class PalakkadAudio {
     this.sirenOsc = null;
     this.sirenGain = null;
     this.sirenPhase = 0;
+    this.rainGain = null;
+    this.rainTarget = 0;
+    this.voices = [];
+    this.hasMalayalamVoice = false;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const loadVoices = () => {
+        this.voices = window.speechSynthesis.getVoices() || [];
+        this.hasMalayalamVoice = this.voices.some((v) => /^ml([-_]|$)/i.test(v.lang));
+      };
+      loadVoices();
+      window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+    }
   }
 
   init() {
@@ -47,6 +59,21 @@ export class PalakkadAudio {
     this.windGain.connect(this.ctx.destination);
     noise.start();
 
+    // Rain ambience noise bed (low/high shelf filtered white noise)
+    const rainSrc = this.ctx.createBufferSource();
+    rainSrc.buffer = noiseBuf;
+    rainSrc.loop = true;
+    const rainBp = this.ctx.createBiquadFilter();
+    rainBp.type = 'bandpass';
+    rainBp.frequency.value = 1450;
+    rainBp.Q.value = 0.45;
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = 0;
+    rainSrc.connect(rainBp);
+    rainBp.connect(this.rainGain);
+    this.rainGain.connect(this.ctx.destination);
+    rainSrc.start();
+
     // Continuous Engine oscillator
     this.engineOsc = this.ctx.createOscillator();
     this.engineOsc.type = 'sawtooth';
@@ -72,10 +99,65 @@ export class PalakkadAudio {
     this.sirenOsc.start();
   }
 
+  setWeather(mode) {
+    this.rainTarget = mode === 'storm' ? 0.085 : mode === 'rain' ? 0.048 : 0;
+    if (this.rainGain && this.ctx) {
+      this.rainGain.gain.setTargetAtTime(this.muted ? 0 : this.rainTarget, this.ctx.currentTime, 0.35);
+    }
+  }
+
+  speakDialogue({ ml = '', en = '', speaker = '' }) {
+    if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+    const key = speaker.toLowerCase();
+    const profile = key.includes('meera') ? { pitch: 1.18, rate: 0.98 }
+      : key.includes('rajan') ? { pitch: 0.86, rate: 0.92 }
+      : key.includes('ravi') ? { pitch: 0.9, rate: 0.9 }
+      : key.includes('varghese') ? { pitch: 0.78, rate: 0.88 }
+      : key.includes('nair') ? { pitch: 0.84, rate: 0.96 }
+      : key.includes('arjun') ? { pitch: 1.0, rate: 1.0 }
+      : { pitch: 0.96, rate: 0.95 };
+
+    if (!this.voices.length) {
+      this.voices = window.speechSynthesis.getVoices() || [];
+      this.hasMalayalamVoice = this.voices.some((v) => /^ml([-_]|$)/i.test(v.lang));
+    }
+
+    const mlVoice = this.voices.find((v) => /^ml([-_]|$)/i.test(v.lang));
+    const enInVoice = this.voices.find((v) => /^en[-_]IN/i.test(v.lang)) || this.voices.find((v) => /^en/i.test(v.lang));
+
+    // Strict rule: ONLY pass Malayalam script to a real Malayalam (ml-*) voice!
+    let text = '', lang = 'en-IN', voice = null;
+    if (mlVoice && ml) {
+      text = ml; lang = mlVoice.lang; voice = mlVoice;
+    } else if (en) {
+      text = en; lang = enInVoice?.lang || 'en-IN'; voice = enInVoice || null;
+    } else {
+      return false;
+    }
+
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      if (voice) u.voice = voice;
+      u.lang = lang;
+      u.pitch = profile.pitch;
+      u.rate = profile.rate;
+      u.volume = 0.62;
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch (err) {
+      console.warn('Speech synthesis error:', err?.message || err);
+      return false;
+    }
+  }
+
   toggleMute() {
     this.muted = !this.muted;
     if (this.windGain && this.ctx) {
       this.windGain.gain.setTargetAtTime(this.muted ? 0 : 0.025, this.ctx.currentTime, 0.08);
+    }
+    if (this.rainGain && this.ctx) {
+      this.rainGain.gain.setTargetAtTime(this.muted ? 0 : this.rainTarget, this.ctx.currentTime, 0.08);
     }
     if (this.muted && this.engineGain && this.ctx) {
       this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);

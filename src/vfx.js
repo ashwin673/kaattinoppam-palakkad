@@ -124,6 +124,24 @@ export class CrashVFX {
     m.visible = true;
   }
 
+  emitSpray(pos, heading, speedAbs, offsetSide = 0.72) {
+    const ox = Math.cos(heading) * offsetSide;
+    const oz = -Math.sin(heading) * offsetSide;
+    const rx = pos.x + ox - Math.sin(heading) * 1.1;
+    const rz = pos.z + oz - Math.cos(heading) * 1.1;
+    const sm = this.smokePool[this.smokePtr++ % this.smokePool.length];
+    sm.mat.color.setHex(0xb4c7d6);
+    sm.mat.opacity = Math.min(0.28, 0.08 + speedAbs * 0.008);
+    sm.mesh.position.set(rx, 0.25, rz);
+    sm.mesh.scale.setScalar(0.32 + Math.min(0.35, speedAbs * 0.012));
+    sm.vx = -Math.sin(heading) * 1.4 + (Math.random() - 0.5) * 1.1;
+    sm.vy = 0.8 + Math.random() * 1.2;
+    sm.vz = -Math.cos(heading) * 1.4 + (Math.random() - 0.5) * 1.1;
+    sm.life = sm.maxLife = 0.34;
+    sm.startOpacity = sm.mat.opacity;
+    sm.mesh.visible = true;
+  }
+
   update(dt) {
     for (const sp of this.sparks) {
       if (sp.life <= 0) continue;

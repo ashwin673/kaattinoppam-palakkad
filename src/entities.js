@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createMalayalamSignTexture } from './textures.js';
 import { ROAD_COORDS } from './world.js';
+import { ROLE_ORDER } from './npcs.js';
 
 // Shared soft dark contact-shadow disc texture (grounds every person & vehicle cleanly!)
 function createContactShadowTexture() {
@@ -294,13 +295,17 @@ export function createKeralaNPC(idx) {
     root.add(bun, jasmine);
   }
 
+  const role = ROLE_ORDER[idx % ROLE_ORDER.length];
   return {
     mesh: g,
-    speed: 1.55 + (idx % 5) * 0.35,
+    role,
+    speed: 1.35 + (idx % 5) * 0.28,
     axis: idx % 2 === 0 ? 'z' : 'x',
     dir: idx % 3 === 0 ? 1 : -1,
     phase: idx * 0.7,
-    homeCoord: ROAD_COORDS[idx % ROAD_COORDS.length] + (idx % 2 === 0 ? 8.6 : -8.6)
+    homeCoord: ROAD_COORDS[idx % ROAD_COORDS.length] + (idx % 2 === 0 ? 8.6 : -8.6),
+    homeX: 0,
+    homeZ: 0
   };
 }
 
@@ -378,7 +383,7 @@ export function createVehicle(type, opts = {}) {
   let specs = {
     nameMl: 'ഓട്ടോറിക്ഷ',
     nameEn: 'Kerala Auto (KL-09)',
-    maxSpeed: 29, accel: 24, turnRate: 2.85, radius: 1.65
+    maxSpeed: 20.5, accel: 12.5, brake: 20, turnRate: 2.35, radius: 1.65, mass: 0.72, leanMax: 0.08
   };
 
   if (type === 'auto') {
@@ -415,7 +420,7 @@ export function createVehicle(type, opts = {}) {
     addWheel(g, 0.78, 0.35, -0.88, 0.35, 0.24);
     g.add(chassis, upper, roof, wind, bumper, hl);
   } else if (type === 'bus') {
-    specs = { nameMl: 'കെ.എസ്.ആർ.ടി.സി ആനവണ്ടി', nameEn: 'Aanavandi Super Fast', maxSpeed: 24, accel: 12, turnRate: 1.45, radius: 3.4 };
+    specs = { nameMl: 'കെ.എസ്.ആർ.ടി.സി ആനവണ്ടി', nameEn: 'Aanavandi Super Fast', maxSpeed: 20, accel: 7.5, brake: 14, turnRate: 1.08, radius: 3.4, mass: 4.0, leanMax: 0.04 };
     addContactShadow(g, 3.8, 9.8, 0.04);
     const redMat = new THREE.MeshPhysicalMaterial({ color: 0xb91c1c, metalness: 0.28, roughness: 0.24, clearcoat: 1.0 });
     const creamMat = new THREE.MeshPhysicalMaterial({ color: 0xfef3c7, metalness: 0.16, roughness: 0.28, clearcoat: 0.9 });
@@ -444,7 +449,7 @@ export function createVehicle(type, opts = {}) {
     [[-1.3, 2.6], [1.3, 2.6], [-1.3, -2.4], [1.3, -2.4]].forEach(([wx, wz]) => addWheel(g, wx, 0.58, wz, 0.58, 0.36));
     g.add(lower, mid, top, stripe, frontGlass, board);
   } else if (type === 'bullet') {
-    specs = { nameMl: 'ബുള്ളറ്റ് ക്രൂയിസർ', nameEn: 'Royal Cruiser (KL-09)', maxSpeed: 38, accel: 34, turnRate: 3.1, radius: 1.25 };
+    specs = { nameMl: 'ബുള്ളറ്റ് ക്രൂയിസർ', nameEn: 'Royal Cruiser (KL-09)', maxSpeed: 30, accel: 19, brake: 26, turnRate: 2.05, radius: 1.25, mass: 0.65, leanMax: 0.34 };
     addContactShadow(g, 1.3, 2.6, 0.04);
     const tank = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.22, 0.55, 8, 12),
@@ -466,7 +471,7 @@ export function createVehicle(type, opts = {}) {
     addWheel(g, 0, 0.4, -0.92, 0.4, 0.18);
     g.add(tank, frame, seat, bar, hl);
   } else if (type === 'police') {
-    specs = { nameMl: 'കേരള പോലീസ് ജീപ്പ്', nameEn: 'Kerala Police Interceptor', maxSpeed: 33, accel: 26, turnRate: 2.55, radius: 2.1 };
+    specs = { nameMl: 'കേരള പോലീസ് ജീപ്പ്', nameEn: 'Kerala Police Interceptor', maxSpeed: 31, accel: 16, brake: 24, turnRate: 1.85, radius: 2.1, mass: 1.6, leanMax: 0.06 };
     addContactShadow(g, 3.0, 5.2, 0.04);
     const whiteMat = new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, metalness: 0.22, roughness: 0.22, clearcoat: 1.0 });
     const blueMat = new THREE.MeshPhysicalMaterial({ color: 0x1e3a8a, metalness: 0.35, roughness: 0.22, clearcoat: 1.0 });
@@ -494,7 +499,7 @@ export function createVehicle(type, opts = {}) {
     [[-1.0, 1.38], [1.0, 1.38], [-1.0, -1.35], [1.0, -1.35]].forEach(([wx, wz]) => addWheel(g, wx, 0.48, wz, 0.48, 0.3));
     g.add(body, band, cabin, wind, barR, barB);
   } else if (type === 'truck') {
-    specs = { nameMl: 'ദേശീയപാത ലോറി', nameEn: 'Indian Cargo Truck (KL-09)', maxSpeed: 22, accel: 10, turnRate: 1.25, radius: 3.3, mass: 3.2, fuelBurn: 0.42, regNo: 'KL-09-T-4490' };
+    specs = { nameMl: 'ദേശീയപാത ലോറി', nameEn: 'Indian Cargo Truck (KL-09)', maxSpeed: 18, accel: 6.2, brake: 12, turnRate: 0.98, radius: 3.3, mass: 4.5, fuelBurn: 0.42, regNo: 'KL-09-T-4490', leanMax: 0.03 };
     addContactShadow(g, 3.8, 9.6, 0.04);
     const cabMat = new THREE.MeshPhysicalMaterial({ color: 0xea580c, metalness: 0.25, roughness: 0.28, clearcoat: 0.9 });
     const cargoMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 });
@@ -517,7 +522,7 @@ export function createVehicle(type, opts = {}) {
     [[-1.25, 2.8], [1.25, 2.8], [-1.25, -2.5], [1.25, -2.5]].forEach(([wx, wz]) => addWheel(g, wx, 0.58, wz, 0.58, 0.36));
     g.add(cab, cargo, frame, wind);
   } else if (type === 'scooter') {
-    specs = { nameMl: 'കേരള സ്കൂട്ടർ', nameEn: 'City Scooter (KL-09)', maxSpeed: 28, accel: 26, turnRate: 3.1, radius: 1.1, mass: 0.7, fuelBurn: 0.14, regNo: 'KL-09-S-2218' };
+    specs = { nameMl: 'കേരള സ്കൂട്ടർ', nameEn: 'City Scooter (KL-09)', maxSpeed: 22, accel: 14, brake: 22, turnRate: 2.35, radius: 1.1, mass: 0.52, fuelBurn: 0.14, regNo: 'KL-09-S-2218', leanMax: 0.28 };
     addContactShadow(g, 1.1, 2.0, 0.04);
     const bodyMat = new THREE.MeshPhysicalMaterial({ color: opts.color || 0x0f766e, metalness: 0.42, roughness: 0.22, clearcoat: 1.0 });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 1.15), bodyMat); deck.position.y = 0.36;
@@ -530,7 +535,7 @@ export function createVehicle(type, opts = {}) {
     addWheel(g, 0, 0.26, 0.58, 0.26, 0.12); addWheel(g, 0, 0.26, -0.56, 0.26, 0.12);
     g.add(deck, apron, rear, seat, bar, hl);
   } else {
-    specs = { nameMl: 'അംബാസഡർ ക്ലാസിക്', nameEn: 'Ambassador Classic (KL-09)', maxSpeed: 34, accel: 25, turnRate: 2.35, radius: 2.05, mass: 1.4, fuelBurn: 0.28, regNo: 'KL-09-AP-1408' };
+    specs = { nameMl: 'അംബാസഡർ ക്ലാസിക്', nameEn: 'Ambassador Classic (KL-09)', maxSpeed: 28, accel: 13.5, brake: 22, turnRate: 1.75, radius: 2.05, mass: 1.4, fuelBurn: 0.28, regNo: 'KL-09-AP-1408', leanMax: 0.055 };
     addContactShadow(g, 2.9, 5.2, 0.04);
     const paint = new THREE.MeshPhysicalMaterial({
       color: opts.color || 0xf4eee2, metalness: 0.34, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.75
@@ -567,9 +572,10 @@ export function createVehicle(type, opts = {}) {
   g.userData.indL = indL; g.userData.indR = indR;
 
   return {
-    type, mesh: g, beams, specs: { mass: 1.2, fuelBurn: 0.25, regNo: 'KL-09-AP-1408', ...specs },
-    speed: 0, hp: 100, fuel: 100, heat: 0,
+    type, mesh: g, beams, specs: { mass: 1.2, brake: 20, leanMax: 0.06, fuelBurn: 0.25, regNo: 'KL-09-AP-1408', ...specs },
+    speed: 0, steerSmooth: 0, hp: 100, fuel: 100, heat: 0,
     isAI: !!opts.isAI, isPolice: type === 'police',
+    aiState: 'patrol', homeX: 0, homeZ: 0, patrolTimer: 0,
     axis: opts.axis || 'z', dir: opts.dir || 1, laneCoord: opts.laneCoord ?? 40
   };
 }
@@ -651,40 +657,83 @@ export function spawnWorldEntities(scene) {
     const pv = createVehicle('police', { isAI: true });
     addSeatedDriver(pv, 0x8f7e5b);
     pv.mesh.position.set(px, 0, pz);
+    pv.homeX = px; pv.homeZ = pz;
     scene.add(pv.mesh);
     vehicles.push(pv);
     policeUnits.push(pv);
   });
 
+  // Extra ambient city traffic across Sultanpet, NH-544 & Victoria Road
+  [
+    { type: 'auto', axis: 'z', laneCoord: 43.2, z: -85, dir: -1 },
+    { type: 'scooter', axis: 'z', laneCoord: 36.2, z: -22, dir: 1, color: 0x0f766e },
+    { type: 'bullet', axis: 'x', laneCoord: -146.5, x: -45, dir: 1, color: 0x166534 },
+    { type: 'ambassador', axis: 'x', laneCoord: 148.5, x: 45, dir: -1, color: 0x7f1d1d },
+    { type: 'auto', axis: 'x', laneCoord: 0, x: -90, dir: 1 },
+    { type: 'bus', axis: 'x', laneCoord: -24, x: 350, dir: 1 }
+  ].forEach((ts) => {
+    const v = createVehicle(ts.type, { ...ts, isAI: true });
+    addSeatedDriver(v, ts.type === 'bus' ? 0x1d4ed8 : ts.type === 'auto' ? 0x7b6a4e : 0xfaf7f0);
+    if (ts.axis === 'z') { v.mesh.position.set(ts.laneCoord, 0, ts.z); v.mesh.rotation.y = ts.dir > 0 ? 0 : Math.PI; }
+    else { v.mesh.position.set(ts.x, 0, ts.laneCoord); v.mesh.rotation.y = ts.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    scene.add(v.mesh);
+    vehicles.push(v);
+  });
+
   const npcs = [];
-  for (let i = 0; i < 32; i++) {
+  const addRoleNpc = (x, z, role, idx, speed = 0, axis = 'z') => {
+    const n = createKeralaNPC(idx);
+    n.role = role;
+    n.mesh.position.set(x, 0.22, z);
+    n.homeX = x; n.homeZ = z;
+    n.speed = speed;
+    n.axis = axis;
+    n.mesh.rotation.y = idx * 0.9;
+    scene.add(n.mesh);
+    npcs.push(n);
+    return n;
+  };
+
+  // Town walking pedestrians
+  for (let i = 0; i < 36; i++) {
     const npc = createKeralaNPC(i);
-    if (i < 2) {
-      npc.mesh.position.set(48.8, 0.22, 2.2 + i * 1.4);
+    if (i < 3) {
+      npc.role = i === 0 ? 'vendor' : i === 1 ? 'shopkeeper' : 'auto_driver';
+      npc.mesh.position.set(48.8, 0.22, 1.8 + i * 2.2);
       npc.mesh.rotation.y = -Math.PI * 0.4;
       npc.speed = 0;
     } else if (npc.axis === 'z') {
-      npc.mesh.position.set(npc.homeCoord, 0.2, ((i * 23) % 210) - 105);
+      npc.mesh.position.set(npc.homeCoord, 0.2, ((i * 23) % 230) - 115);
     } else {
-      npc.mesh.position.set(((i * 29) % 210) - 105, 0.2, npc.homeCoord);
+      npc.mesh.position.set(((i * 29) % 230) - 115, 0.2, npc.homeCoord);
     }
+    npc.homeX = npc.mesh.position.x; npc.homeZ = npc.mesh.position.z;
     scene.add(npc.mesh);
     npcs.push(npc);
   }
-  [
-    [-35, -126], [-28, -138], [-150, -158], [-162, -170],
-    [186, -284], [198, -288], [422, -48], [435, -62],
-    [264, 224], [275, 236], [230, 418], [242, 430],
-    [-240, 318], [-250, 330], [-422, 110], [-434, 122],
-    [-12, -72], [118, 22], [186, -18], [268, -49], [90, -32]
-  ].forEach(([tx, tz], idx) => {
-    const npc = createKeralaNPC(idx + 3);
-    npc.mesh.position.set(tx, 0.2, tz);
-    npc.mesh.rotation.y = idx * 0.9;
-    npc.speed = 0;
-    scene.add(npc.mesh);
-    npcs.push(npc);
+
+  // Palakkad Fort Interior Courtyard Tourists & Guards!
+  [[-10, -8, 'tourist'], [8, -10, 'tourist'], [6, 9, 'elderly'], [-8, 10, 'student'], [0, 2, 'tourist'], [14, -4, 'police']].forEach(([x, z, r], i) => {
+    addRoleNpc(x, z, r, 40 + i, i % 2 === 0 ? 1.15 : 0, i % 2 === 0 ? 'x' : 'z');
   });
+
+  // Kalpathy Heritage Village Residents & Elders!
+  [[-42, -252, 'resident'], [-68, -258, 'elderly'], [-44, -276, 'resident'], [-66, -280, 'resident'], [-55, -245, 'vendor'], [-50, -290, 'tourist']].forEach(([x, z, r], i) => {
+    addRoleNpc(x, z, r, 50 + i, i < 4 ? 1.1 : 0, 'z');
+  });
+
+  // Malampuzha Dam & Gardens Visitors!
+  [[320, -552, 'tourist'], [342, -558, 'student'], [365, -554, 'vendor'], [382, -548, 'tourist'], [350, -568, 'elderly'], [330, -572, 'resident']].forEach(([x, z, r], i) => {
+    addRoleNpc(x, z, r, 60 + i, i % 2 === 0 ? 1.2 : 0, 'x');
+  });
+
+  // Victoria College Students, KSRTC Stand Passengers, Sultanpet Shopkeepers & Police HQ!
+  [
+    [-8, -128, 'student'], [-16, -138, 'student'], [-4, -142, 'student'],
+    [118, 136, 'auto_driver'], [128, 140, 'vendor'], [134, 132, 'resident'], [114, 144, 'student'],
+    [52, -10, 'shopkeeper'], [52, -26, 'shopkeeper'], [28, -16, 'vendor'], [28, 18, 'shopkeeper'],
+    [-54, -22, 'police'], [-68, -18, 'police'], [92, -112, 'resident'], [104, -56, 'shopkeeper']
+  ].forEach(([x, z, r], i) => addRoleNpc(x, z, r, 70 + i, 0, 'z'));
 
   return { vehicles, policeUnits, npcs };
 }

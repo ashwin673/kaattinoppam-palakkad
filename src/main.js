@@ -19,6 +19,7 @@ import { getDefaultSave, loadGameSave, writeGameSave, clearGameSave } from './sa
 import { PalakkadAudio } from './audio.js';
 import { PalakkadUI } from './ui.js';
 import { IntroCutscene } from './cutscene.js';
+import { getNpcDialogue } from './npcs.js';
 
 // =============================================================================
 // 1. RENDERER, SCENE, POST-PROCESSING PIPELINE & ADAPTIVE QUALITY
@@ -89,7 +90,7 @@ scene.add(playerFill);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.30, 0.35, 0.90);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.14, 0.25, 0.96);
 composer.addPass(bloomPass);
 const gradingPass = new ShaderPass(ColorGradingShader);
 composer.addPass(gradingPass);
@@ -355,7 +356,7 @@ const ui = new PalakkadUI({
     } else if (patch.autoTime === true) {
       gfx.syncRealTime = false;
     }
-    if (patch.weather !== undefined) { weather.setMode(patch.weather); updateDayNight(0, true); }
+    if (patch.weather !== undefined) { weather.setMode(patch.weather); audio.setWeather(patch.weather); updateDayNight(0, true); }
     if (patch.quality !== undefined) applyQuality(patch.quality);
     bloomPass.enabled = gfx.bloom && gfx.quality !== 'low';
     gradingPass.uniforms.uEnabled.value = gfx.grading ? 1.0 : 0.0;
@@ -378,6 +379,13 @@ function queueDialogue(lines) {
 function advanceDialogue() {
   state.activeDialogue = state.dialogueQueue.shift() || null;
   ui.updateDialogue(state.activeDialogue);
+  if (state.activeDialogue) {
+    audio.speakDialogue({
+      ml: state.activeDialogue.ml,
+      en: state.activeDialogue.en,
+      speaker: state.activeDialogue.nameEn || state.activeDialogue.nameMl
+    });
+  }
 }
 function creditBank(amt, label, vpa = 'town.council@palpay') {
   state.bank += amt;
@@ -460,33 +468,39 @@ function updateDayNight(dt, force = false) {
       state.timeOfDay = (state.timeOfDay + dt / 16) % 24;
     }
   }
-  const dn = sampleDayNight(state.timeOfDay, weather.isWet());
+  const wet = weather.isWet();
+  const dn = sampleDayNight(state.timeOfDay, wet);
   state.currentDayLabel = dn.nameMl;
   skyMat.uniforms.uTopColor.value.copy(dn.top);
   skyMat.uniforms.uMidColor.value.copy(dn.mid);
   skyMat.uniforms.uHorizonColor.value.copy(dn.hor);
   skyMat.uniforms.uSunColor.value.copy(dn.sunCol);
   skyMat.uniforms.uSunDir.value.copy(dn.sunDir);
-  skyMat.uniforms.uSunStrength.value = dn.isDay && !weather.isWet() ? 1.0 : 0.22;
+  skyMat.uniforms.uSunStrength.value = dn.isDay && !wet ? 1.0 : 0.22;
   skyMat.uniforms.uStars.value = dn.stars;
   scene.fog.color.copy(dn.fog);
   scene.fog.density = dn.fogD * weather.getFogMultiplier();
   hemiLight.intensity = dn.hemi;
   hemiLight.color.copy(dn.isDay ? new THREE.Color('#c7ddf5') : new THREE.Color('#5a78a8'));
-  sunLight.intensity = dn.sunInt * (weather.isWet() ? 0.52 : 1.0);
+  sunLight.intensity = dn.sunInt * (wet ? 0.52 : 1.0);
   sunLight.color.copy(dn.sunCol);
-  playerFill.intensity = 0.25 + dn.lampLit * 2.1;
-  gradingPass.uniforms.uExposure.value = dn.exposure;
+  playerFill.intensity = 0.22 + dn.lampLit * 1.45;
+  gradingPass.uniforms.uExposure.value = Math.min(1.12, dn.exposure);
   gradingPass.uniforms.uSaturation.value = dn.sat;
   gradingPass.uniforms.uTemperature.value = dn.temp;
-  world.applyDayNight(dn, state.timeOfDay);
+  world.applyDayNight(dn, state.timeOfDay, wet);
+  district.roadMats?.forEach((rm) => {
+    rm.roughness = wet ? 0.26 : 0.68;
+    rm.metalness = wet ? 0.34 : 0.15;
+    rm.envMapIntensity = wet ? 2.0 : 1.2;
+  });
   district.waterMats?.forEach((wm) => {
     wm.uniforms.uSunDir.value.copy(dn.sunDir);
     wm.uniforms.uSunColor.value.copy(dn.sunCol);
     wm.uniforms.uSkyColor.value.copy(dn.hor);
     wm.uniforms.uReflectivity.value = gfx.reflections ? 1.0 : 0.12;
   });
-  vehicles.forEach((v) => v.beams.forEach((b) => { b.visible = dn.lampLit > 0.18 || weather.isWet(); b.material.opacity = 0.13 * Math.max(dn.lampLit, weather.isWet() ? 0.55 : 0); }));
+  vehicles.forEach((v) => v.beams.forEach((b) => { b.visible = dn.lampLit > 0.18 || wet; b.material.opacity = 0.11 * Math.max(dn.lampLit, wet ? 0.45 : 0); }));
   const period = weather.isWet() ? 'monsoon' : (state.timeOfDay >= 7.2 && state.timeOfDay <= 16.4) ? 'day' : (state.timeOfDay > 16.4 && state.timeOfDay <= 18.4) ? 'golden' : 'dusk';
   if (period !== state.lastEnvPeriod && gfx.reflections) {
     state.lastEnvPeriod = period;
@@ -590,6 +604,14 @@ function findNearestInteract(pos, maxDist = 13) {
   for (const it of INTERACTABLES) { if (Math.hypot(it.x - pos.x, it.z - pos.z) < maxDist) return it; }
   return null;
 }
+function findNearestNpc(pos, maxDist = 4.4) {
+  let best = null, bestD = maxDist;
+  for (const n of npcs) {
+    const d = Math.hypot(n.mesh.position.x - pos.x, n.mesh.position.z - pos.z);
+    if (d < bestD) { best = n; bestD = d; }
+  }
+  return best;
+}
 
 function handleInteract() {
   if (state.vehicle) {
@@ -608,6 +630,19 @@ function handleInteract() {
   if (nv) {
     nv.isAI = false; state.vehicle = nv; nv.mesh.add(playerMesh); posePlayerOnVehicle(nv, 0);
     state.heading = nv.mesh.rotation.y; audio.playHorn(nv.type); return;
+  }
+  const npc = findNearestNpc(playerMesh.position, 4.4);
+  if (npc) {
+    const prof = getNpcDialogue(npc);
+    npc.mesh.rotation.y = Math.atan2(playerMesh.position.x - npc.mesh.position.x, playerMesh.position.z - npc.mesh.position.z);
+    const voiceNote = audio.hasMalayalamVoice ? 'Malayalam voice active' : 'English voice fallback + ML subtitles';
+    ui.showInteractModal(`${prof.roleMl} • ${prof.roleEn}`, `Choose a topic (${voiceNote})`, prof.options.map((opt) => ({
+      label: opt.label,
+      action: () => {
+        queueDialogue([{ avatar: prof.avatar, nameMl: prof.roleMl, nameEn: prof.roleEn, ml: opt.ml, en: opt.en }]);
+      }
+    })));
+    return;
   }
   const it = findNearestInteract(playerMesh.position, 13);
   if (!it) return;
@@ -646,21 +681,44 @@ function triggerCrashImpact(pos, intensity, hitPolice = false) {
 }
 
 function resolveCollisions(pos, radius) {
-  for (const c of world.colliders) {
-    const cx = Math.max(c.x - c.hw, Math.min(pos.x, c.x + c.hw));
-    const cz = Math.max(c.z - c.hd, Math.min(pos.z, c.z + c.hd));
-    const dx = pos.x - cx, dz = pos.z - cz;
+  let hit = false;
+  const allBoxes = [world.colliders, district.colliders || []];
+  for (const list of allBoxes) {
+    for (const c of list) {
+      const cx = Math.max(c.x - c.hw, Math.min(pos.x, c.x + c.hw));
+      const cz = Math.max(c.z - c.hd, Math.min(pos.z, c.z + c.hd));
+      const dx = pos.x - cx, dz = pos.z - cz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < radius * radius) {
+        if (distSq < 0.0001) {
+          const ox = c.hw + radius - Math.abs(pos.x - c.x);
+          const oz = c.hd + radius - Math.abs(pos.z - c.z);
+          if (ox < oz) pos.x = c.x + (pos.x >= c.x ? c.hw + radius : -(c.hw + radius));
+          else pos.z = c.z + (pos.z >= c.z ? c.hd + radius : -(c.hd + radius));
+        } else {
+          const dist = Math.sqrt(distSq);
+          pos.x += (dx / dist) * (radius - dist);
+          pos.z += (dz / dist) * (radius - dist);
+        }
+        hit = true;
+      }
+    }
+  }
+  // Solid circular colliders (Sultanpet Roundabout island!)
+  for (const cc of (district.circleColliders || [])) {
+    const dx = pos.x - cc.x, dz = pos.z - cc.z;
+    const minDist = cc.r + radius;
     const distSq = dx * dx + dz * dz;
-    if (distSq < radius * radius) {
+    if (distSq < minDist * minDist) {
       const dist = Math.sqrt(distSq) || 0.001;
-      pos.x += (dx / dist) * (radius - dist);
-      pos.z += (dz / dist) * (radius - dist);
-      return true;
+      pos.x = cc.x + (dx / dist) * minDist;
+      pos.z = cc.z + (dz / dist) * minDist;
+      hit = true;
     }
   }
   pos.x = Math.max(WORLD_BOUNDS.minX + 10, Math.min(WORLD_BOUNDS.maxX - 10, pos.x));
   pos.z = Math.max(WORLD_BOUNDS.minZ + 10, Math.min(WORLD_BOUNDS.maxZ - 10, pos.z));
-  return false;
+  return hit;
 }
 
 function resolveVehicleCrash(playerVeh) {
@@ -774,36 +832,56 @@ function animate(now) {
   let activePos = playerMesh.position;
   if (state.vehicle) {
     const v = state.vehicle, sp = v.specs;
-    const wetGrip = weather.isWet() ? 0.82 : 1.0;
+    const isWet = weather.isWet();
+    const wetGrip = isWet ? 0.80 : 1.0;
     const dmgFactor = 0.65 + 0.35 * (v.hp / 100);
     const hasFuel = v.fuel > 0.2;
     const isBoost = hasFuel && boost && state.nitro > 1 && fwd > 0;
-    state.nitro = isBoost ? Math.max(0, state.nitro - dt * 26) : Math.min(100, state.nitro + dt * 15);
+    state.nitro = isBoost ? Math.max(0, state.nitro - dt * 24) : Math.min(100, state.nitro + dt * 15);
+    const maxSpd = sp.maxSpeed * dmgFactor * (isBoost ? 1.38 : 1.0);
 
+    // Progressive acceleration curve + dedicated braking vs reverse (feels natural, never snaps to top speed!)
     if (fwd !== 0 && hasFuel) {
-      v.fuel = Math.max(0, v.fuel - dt * sp.fuelBurn * (isBoost ? 1.8 : 1.0));
-      v.speed += fwd * sp.accel * dmgFactor * (isBoost ? 1.55 : 1.0) * dt;
+      const braking = (fwd > 0 && v.speed < -0.5) || (fwd < 0 && v.speed > 0.5);
+      if (braking) {
+        const decel = (sp.brake || 20) * wetGrip * dt;
+        v.speed += Math.sign(fwd) * decel;
+      } else {
+        v.fuel = Math.max(0, v.fuel - dt * sp.fuelBurn * (isBoost ? 1.65 : 1.0));
+        const ratio = Math.min(1, Math.abs(v.speed) / Math.max(1, maxSpd));
+        const torqueCurve = 1.0 - 0.56 * ratio * ratio; // Smooth spool-up -> gentle top end
+        v.speed += fwd * sp.accel * torqueCurve * dmgFactor * (isBoost ? 1.35 : 1.0) * dt;
+      }
     } else {
-      v.speed *= Math.pow(hasFuel ? 0.22 : 0.4, dt);
+      // Natural rolling friction & aerodynamic drag
+      v.speed *= Math.pow(hasFuel ? 0.38 : 0.52, dt);
+      if (Math.abs(v.speed) < 0.08) v.speed = 0;
     }
-    if (drift) v.speed *= Math.pow(0.28, dt);
-    const maxSpd = sp.maxSpeed * dmgFactor * (isBoost ? 1.5 : 1.0);
-    v.speed = Math.max(-maxSpd * 0.42, Math.min(maxSpd, v.speed));
+    if (drift) v.speed *= Math.pow(isWet ? 0.36 : 0.26, dt);
+    v.speed = Math.max(-maxSpd * 0.35, Math.min(maxSpd, v.speed));
 
     // Gear shift blip!
-    const newGear = Math.floor(Math.abs(v.speed) / 8);
+    const newGear = Math.floor(Math.abs(v.speed) / 7.5);
     if (newGear !== state.gearStep && Math.abs(v.speed) > 4) { state.gearStep = newGear; audio.playGearShift(); }
 
-    const speedFactor = Math.min(1, Math.abs(v.speed) / 4.5);
-    v.mesh.rotation.y += turn * sp.turnRate * wetGrip * (drift ? 1.45 : 1.0) * speedFactor * (v.speed >= 0 ? 1 : -1) * dt;
+    // Smooth steering interpolation + speed-sensitive turn attenuation (prevents twitchy high-speed steering!)
+    const steerTarget = turn;
+    v.steerSmooth = THREE.MathUtils.lerp(v.steerSmooth || 0, steerTarget, Math.min(1, dt * (turn !== 0 ? 6.5 : 8.5)));
+    const spdAbs = Math.abs(v.speed);
+    const lowSpdGain = Math.min(1, spdAbs / 4.2);
+    const highSpdAtten = 1.0 / (1.0 + Math.pow(spdAbs / 18, 1.4) * 0.55);
+    const turnGain = sp.turnRate * wetGrip * (drift ? 1.25 : 1.0) * lowSpdGain * highSpdAtten;
+    v.mesh.rotation.y += v.steerSmooth * turnGain * (v.speed >= 0 ? 1 : -1) * dt;
     v.mesh.position.x += Math.sin(v.mesh.rotation.y) * v.speed * dt;
     v.mesh.position.z += Math.cos(v.mesh.rotation.y) * v.speed * dt;
 
-    // Suspension pitch/roll feel!
-    const targetPitch = -fwd * 0.032 * (v.type === 'bullet' ? 1.5 : 1.0);
-    const targetRoll = -turn * (v.type === 'bullet' ? 0.26 : 0.055) * speedFactor;
-    v.mesh.rotation.x = THREE.MathUtils.lerp(v.mesh.rotation.x, targetPitch, dt * 8);
-    v.mesh.rotation.z = THREE.MathUtils.lerp(v.mesh.rotation.z, targetRoll, dt * 8);
+    // Realistic suspension pitch & category-specific lean/roll (motorcycles lean inward, cars transfer weight!)
+    const isBike = v.type === 'bullet' || v.type === 'scooter';
+    const leanMax = sp.leanMax ?? 0.055;
+    const targetPitch = -fwd * (isBike ? 0.045 : 0.028);
+    const targetRoll = (isBike ? v.steerSmooth : -v.steerSmooth) * leanMax * lowSpdGain;
+    v.mesh.rotation.x = THREE.MathUtils.lerp(v.mesh.rotation.x, targetPitch, dt * 7);
+    v.mesh.rotation.z = THREE.MathUtils.lerp(v.mesh.rotation.z, targetRoll, dt * 7);
 
     if (resolveCollisions(v.mesh.position, sp.radius)) {
       const impact = Math.abs(v.speed) / 14;
@@ -812,13 +890,19 @@ function animate(now) {
     }
     resolveVehicleCrash(v);
 
-    // Drift skid marks + tire smoke
+    // Drift skid marks + tire smoke + rain water splashes!
     state.skidTimer -= dt;
-    if (drift && Math.abs(v.speed) > 9 && state.skidTimer <= 0) {
-      state.skidTimer = 0.05; audio.playScreech();
-      vfx.emitSkid(v.mesh.position, v.mesh.rotation.y, 0.72);
-      vfx.emitSkid(v.mesh.position, v.mesh.rotation.y, -0.72);
-      vfx.emitSmoke(v.mesh.position.x, 0.35, v.mesh.position.z, 0xd8dce0, 0.75, 0.34);
+    if (state.skidTimer <= 0) {
+      if (drift && spdAbs > 8) {
+        state.skidTimer = 0.05; audio.playScreech();
+        vfx.emitSkid(v.mesh.position, v.mesh.rotation.y, isBike ? 0 : 0.72);
+        if (!isBike) vfx.emitSkid(v.mesh.position, v.mesh.rotation.y, -0.72);
+        vfx.emitSmoke(v.mesh.position.x, 0.35, v.mesh.position.z, 0xd8dce0, 0.75, 0.32);
+      } else if (isWet && spdAbs > 7.5) {
+        state.skidTimer = 0.09;
+        vfx.emitSpray(v.mesh.position, v.mesh.rotation.y, spdAbs, isBike ? 0 : 0.72);
+        if (!isBike) vfx.emitSpray(v.mesh.position, v.mesh.rotation.y, spdAbs, -0.72);
+      }
     }
 
     // Engine damage smoke
@@ -828,14 +912,14 @@ function animate(now) {
       vfx.emitSmoke(v.mesh.position.x + Math.sin(v.mesh.rotation.y) * 1.4, 1.2, v.mesh.position.z + Math.cos(v.mesh.rotation.y) * 1.4, v.hp < 25 ? 0x262626 : 0xb8bec6, 1.0, v.hp < 25 ? 0.56 : 0.34);
     }
 
-    posePlayerOnVehicle(v, turn);
+    posePlayerOnVehicle(v, v.steerSmooth);
     const blink = Math.floor(elapsed * 3.6) % 2 === 0;
     if (v.mesh.userData.indL) v.mesh.userData.indL.visible = blink && (state.indicatorMode === -1 || turn > 0);
     if (v.mesh.userData.indR) v.mesh.userData.indR.visible = blink && (state.indicatorMode === 1 || turn < 0);
     state.heading = v.mesh.rotation.y;
     activePos = v.mesh.position;
 
-    // Live Police Traffic Rule Violations (Overspeeding / Red Signal)
+    // Consistent Vehicle- & Zone-Specific Police Traffic Enforcement
     const chTicket = police.tick(dt, {
       vehicle: v, pos: activePos, districtName: nearestDistrictName(activePos),
       timeOfDay: state.timeOfDay, signalIsRed: (elapsed % 12) >= 7.8
@@ -844,7 +928,15 @@ function animate(now) {
       ui.setChallans(police.challans);
       ui.showSoundbox(`ഇ-ചലാൻ ₹${chTicket.fine}`, chTicket.violation);
       audio.playMessagePing();
-      state.wanted = Math.min(5, Math.max(state.wanted, 1));
+      // Assign ONLY the single nearest patrol unit to approach safely (never swarm or ram!)
+      let nearest = null, bestD = Infinity;
+      policeUnits.forEach((pu) => {
+        if (pu === state.vehicle) return;
+        const d = Math.hypot(pu.mesh.position.x - activePos.x, pu.mesh.position.z - activePos.z);
+        if (d < bestD) { bestD = d; nearest = pu; }
+      });
+      if (nearest) { nearest.aiState = 'approach'; nearest.patrolTimer = 8.0; }
+      if (chTicket.category !== 'speed') state.wanted = Math.min(5, Math.max(state.wanted, 1));
     }
   } else {
     state.nitro = Math.min(100, state.nitro + dt * 18);
@@ -887,24 +979,71 @@ function animate(now) {
     saveProgress();
   }
 
-  // AI Traffic & Police Interceptors (slower/quieter late at night)
+  // Intelligent Police AI (patrol -> approach -> resolve -> return_patrol, with roundabout avoidance & safe standoff!)
+  const steerAroundRoundabout = (pos, targetX, targetZ) => {
+    let dx = targetX - pos.x, dz = targetZ - pos.z;
+    const rx = pos.x - 40, rz = pos.z;
+    const rDist = Math.hypot(rx, rz);
+    if (rDist < 14) {
+      // Steer tangentially around Sultanpet Roundabout instead of driving straight into the monument island!
+      const tx = -rz / (rDist || 1), tz = rx / (rDist || 1);
+      dx = dx * 0.4 + tx * 12; dz = dz * 0.4 + tz * 12;
+    }
+    return Math.atan2(dx, dz);
+  };
+
   const nightScale = (state.timeOfDay >= 23 || state.timeOfDay <= 5.5) ? 0.65 : 1.0;
   vehicles.forEach((v) => {
     if (v === state.vehicle || !v.isAI) return;
     if (v.isPolice) {
-      const flash = Math.sin(elapsed * 14) > 0;
-      if (v.mesh.userData.sirenR) v.mesh.userData.sirenR.visible = state.wanted === 0 || flash;
-      if (v.mesh.userData.sirenB) v.mesh.userData.sirenB.visible = state.wanted === 0 || !flash;
-      if (state.wanted > 0) {
-        const dx = activePos.x - v.mesh.position.x, dz = activePos.z - v.mesh.position.z;
-        const dist = Math.hypot(dx, dz), targetAng = Math.atan2(dx, dz);
-        v.mesh.rotation.y = targetAng;
-        if (dist > 5.8) {
-          const pSpd = Math.min(20 + state.wanted * 2.5, 29);
-          v.mesh.position.x += Math.sin(targetAng) * pSpd * dt;
-          v.mesh.position.z += Math.cos(targetAng) * pSpd * dt;
+      const flash = Math.sin(elapsed * 12) > 0;
+      const sirenActive = state.wanted > 0 || v.aiState === 'approach';
+      if (v.mesh.userData.sirenR) v.mesh.userData.sirenR.visible = !sirenActive || flash;
+      if (v.mesh.userData.sirenB) v.mesh.userData.sirenB.visible = !sirenActive || !flash;
+
+      if (v.aiState === 'approach') {
+        v.patrolTimer -= dt;
+        const dist = Math.hypot(activePos.x - v.mesh.position.x, activePos.z - v.mesh.position.z);
+        const ang = steerAroundRoundabout(v.mesh.position, activePos.x, activePos.z);
+        v.mesh.rotation.y = ang;
+        if (dist > 9.5 && v.patrolTimer > 0) {
+          const pSpd = 17.5;
+          v.mesh.position.x += Math.sin(ang) * pSpd * dt;
+          v.mesh.position.z += Math.cos(ang) * pSpd * dt;
           resolveCollisions(v.mesh.position, 2.1);
-        } else { state.hp = Math.max(10, state.hp - dt * 10); triggerCrashImpact(activePos, 0.5, true); }
+        } else {
+          // Incident resolved safely — NO ramming loop! Return cleanly to patrol route!
+          police.resolveIncident();
+          v.aiState = 'return_patrol';
+          v.patrolTimer = 6.0;
+        }
+        return;
+      }
+      if (v.aiState === 'return_patrol') {
+        const hx = v.homeX || -40, hz = v.homeZ || -120;
+        const distH = Math.hypot(hx - v.mesh.position.x, hz - v.mesh.position.z);
+        const ang = steerAroundRoundabout(v.mesh.position, hx, hz);
+        v.mesh.rotation.y = ang;
+        if (distH > 4.0) {
+          v.mesh.position.x += Math.sin(ang) * 10.5 * dt;
+          v.mesh.position.z += Math.cos(ang) * 10.5 * dt;
+          resolveCollisions(v.mesh.position, 2.1);
+        } else {
+          v.aiState = 'patrol';
+        }
+        return;
+      }
+      if (state.wanted > 0) {
+        const dist = Math.hypot(activePos.x - v.mesh.position.x, activePos.z - v.mesh.position.z);
+        const ang = steerAroundRoundabout(v.mesh.position, activePos.x, activePos.z);
+        v.mesh.rotation.y = ang;
+        // Maintain safe standoff distance (8.5m) instead of endlessly ramming motorcycles!
+        if (dist > 8.5) {
+          const pSpd = Math.min(18 + state.wanted * 1.8, 25);
+          v.mesh.position.x += Math.sin(ang) * pSpd * dt;
+          v.mesh.position.z += Math.cos(ang) * pSpd * dt;
+          resolveCollisions(v.mesh.position, 2.1);
+        }
         return;
       }
     }
@@ -920,17 +1059,26 @@ function animate(now) {
     }
   });
 
-  // Kerala NPCs (dimmer walking activity late night)
+  // Distance-streamed Kerala NPCs (only animate & show NPCs within 95m for smooth crowded-area FPS!)
   npcs.forEach((n) => {
     const dist = Math.hypot(n.mesh.position.x - activePos.x, n.mesh.position.z - activePos.z);
-    if (state.vehicle && Math.abs(state.vehicle.speed) > 4 && dist < 3.2) {
+    if (dist > 95) { n.mesh.visible = false; return; }
+    n.mesh.visible = true;
+    if (state.vehicle && Math.abs(state.vehicle.speed) > 4 && dist < 3.0) {
       const nx = (n.mesh.position.x - activePos.x) / (dist || 0.1), nz = (n.mesh.position.z - activePos.z) / (dist || 0.1);
       n.mesh.position.x += nx * 1.4; n.mesh.position.z += nz * 1.4; n.mesh.position.y = 0.95;
       triggerCrashImpact(n.mesh.position, 0.3, false);
     } else n.mesh.position.y = THREE.MathUtils.lerp(n.mesh.position.y, n.speed === 0 ? 0.22 : 0.18, dt * 6);
     if (n.speed === 0) return;
-    if (n.axis === 'z') { n.mesh.position.z += n.dir * n.speed * nightScale * dt; if (n.mesh.position.z > 140 || n.mesh.position.z < -130) n.dir *= -1; n.mesh.rotation.y = n.dir > 0 ? 0 : Math.PI; }
-    else { n.mesh.position.x += n.dir * n.speed * nightScale * dt; if (n.mesh.position.x > 140 || n.mesh.position.x < -140) n.dir *= -1; n.mesh.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    if (n.axis === 'z') {
+      n.mesh.position.z += n.dir * n.speed * nightScale * dt;
+      if (Math.abs(n.mesh.position.z - n.homeZ) > 22) n.dir *= -1;
+      n.mesh.rotation.y = n.dir > 0 ? 0 : Math.PI;
+    } else {
+      n.mesh.position.x += n.dir * n.speed * nightScale * dt;
+      if (Math.abs(n.mesh.position.x - n.homeX) > 22) n.dir *= -1;
+      n.mesh.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
   });
 
   const ch = STORY_CHAPTERS[state.chapterIdx];
@@ -943,8 +1091,14 @@ function animate(now) {
     const nv = findNearestVehicle(playerMesh.position, 5.6);
     if (nv) prompt = { key: 'F', ml: `${nv.specs.nameMl} ഓടിക്കാം`, en: `Drive ${nv.specs.nameEn}` };
     else {
-      const it = findNearestInteract(playerMesh.position, 13);
-      if (it) prompt = { key: 'F', ml: it.ml, en: it.en };
+      const npc = findNearestNpc(playerMesh.position, 4.4);
+      if (npc) {
+        const prof = getNpcDialogue(npc);
+        prompt = { key: 'F', ml: `${prof.roleMl} — സംസാരിക്കാം`, en: `Talk to ${prof.roleEn}` };
+      } else {
+        const it = findNearestInteract(playerMesh.position, 13);
+        if (it) prompt = { key: 'F', ml: it.ml, en: it.en };
+      }
     }
   } else {
     prompt = state.vehicle.fuel < 5 ? { key: 'U / F', ml: 'ഇന്ധനം തീർന്നു!', en: 'Low Fuel! Pay petrol.bunk@palpay or Exit' } : { key: 'F', ml: 'പുറത്തിറങ്ങാം', en: 'Exit Vehicle' };
@@ -1021,6 +1175,34 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h; camera.updateProjectionMatrix();
   renderer.setSize(w, h); composer.setSize(w, h); bloomPass.setSize(w, h);
 });
+
+// Read-only diagnostic hook for automated QA verification
+window.__KAATTINOPPAM_QA__ = {
+  getStats: () => ({
+    npcCount: npcs.length,
+    visibleNpcs: npcs.filter((n) => n.mesh.visible).length,
+    vehicleCount: vehicles.length,
+    policeCount: policeUnits.length,
+    policeStates: policeUnits.map((p) => p.aiState),
+    roundaboutCollider: district.circleColliders?.[0] || null,
+    districtBoxColliders: district.colliders?.length || 0,
+    worldBoxColliders: world.colliders?.length || 0,
+    bloomStrength: bloomPass.strength,
+    rainVisible: weather.nearLines.visible,
+    hasMalayalamVoice: audio.hasMalayalamVoice,
+    drawCalls: renderer.info.render.calls,
+    challans: police.challans.length
+  }),
+  testCollision: (x, z, r = 1.65) => {
+    const p = new THREE.Vector3(x, 0, z);
+    const hit = resolveCollisions(p, r);
+    return { hit, x: +p.x.toFixed(2), z: +p.z.toFixed(2) };
+  },
+  vehicleSpecs: () => Object.fromEntries(['auto', 'scooter', 'bullet', 'ambassador', 'bus', 'truck', 'police'].map((t) => {
+    const v = vehicles.find((x) => x.type === t);
+    return [t, v ? { maxSpeed: v.specs.maxSpeed, accel: v.specs.accel, brake: v.specs.brake, turnRate: v.specs.turnRate, mass: v.specs.mass, leanMax: v.specs.leanMax } : null];
+  }))
+};
 
 updateDayNight(0, true);
 requestAnimationFrame(animate);
