@@ -558,16 +558,37 @@ export function spawnWorldEntities(scene) {
     scene.add(sc);
   });
 
-  // Living AI Traffic
+  // Add visible seated driver inside every AI vehicle so no ghost cars roam Palakkad!
+  const addSeatedDriver = (v, shirtHex = 0x7b6a4e) => {
+    const drv = new THREE.Group();
+    const sMat = new THREE.MeshStandardMaterial({ color: 0x8f5b3a, roughness: 0.65 });
+    const tMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.72 });
+    const hMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.8 });
+    const yBase = v.type === 'bus' ? 1.8 : v.type === 'auto' ? 0.92 : v.type === 'police' ? 1.12 : 0.96;
+    const zOff = v.type === 'bus' ? 3.55 : v.type === 'auto' ? 0.25 : 0.22;
+    const xOff = v.type === 'bus' ? 0.55 : v.type === 'auto' ? 0 : 0.36;
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.24), tMat);
+    torso.position.set(xOff, yBase + 0.22, zOff);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), sMat);
+    head.position.set(xOff, yBase + 0.56, zOff);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.148, 8, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), hMat);
+    hair.position.set(xOff, yBase + 0.58, zOff);
+    drv.add(torso, head, hair);
+    v.mesh.add(drv);
+  };
+
+  // Living AI Traffic (with visible drivers!)
   [
     { type: 'auto', axis: 'z', laneCoord: -36.8, z: -60, dir: 1 },
     { type: 'bus', axis: 'z', laneCoord: 36.8, z: 90, dir: -1 },
     { type: 'ambassador', axis: 'x', laneCoord: -36.8, x: -20, dir: 1, color: 0x14532d },
     { type: 'auto', axis: 'x', laneCoord: 36.8, x: 40, dir: -1 },
     { type: 'ambassador', axis: 'z', laneCoord: -116.8, z: 40, dir: 1, color: 0xfef3c7 },
-    { type: 'auto', axis: 'x', laneCoord: -116.8, x: -10, dir: 1 }
+    { type: 'auto', axis: 'x', laneCoord: -116.8, x: -10, dir: 1 },
+    { type: 'bus', axis: 'x', laneCoord: 0, x: 210, dir: -1 }
   ].forEach((ts) => {
     const v = createVehicle(ts.type, { ...ts, isAI: true });
+    addSeatedDriver(v, ts.type === 'bus' ? 0x1d4ed8 : ts.type === 'auto' ? 0x7b6a4e : 0xfaf7f0);
     if (ts.axis === 'z') {
       v.mesh.position.set(ts.laneCoord, 0, ts.z);
       v.mesh.rotation.y = ts.dir > 0 ? 0 : Math.PI;
@@ -579,24 +600,25 @@ export function spawnWorldEntities(scene) {
     vehicles.push(v);
   });
 
-  // Kerala Police Interceptors
+  // Kerala Police Interceptors (with visible officers!)
   const policeUnits = [];
-  [[-40, -120], [120, 40], [40, 120]].forEach(([px, pz]) => {
+  [[-40, -120], [120, 40], [280, -35], [-245, 300]].forEach(([px, pz]) => {
     const pv = createVehicle('police', { isAI: true });
+    addSeatedDriver(pv, 0x8f7e5b);
     pv.mesh.position.set(px, 0, pz);
     scene.add(pv.mesh);
     vehicles.push(pv);
     policeUnits.push(pv);
   });
 
-  // 32 Indianised Kerala NPCs (2 hero locals standing right by Thattukada cart!)
+  // 48 Indianised Kerala NPCs across Sultanpet + ALL distant Palakkad towns!
   const npcs = [];
   for (let i = 0; i < 32; i++) {
     const npc = createKeralaNPC(i);
     if (i < 2) {
       npc.mesh.position.set(48.8, 0.22, 2.2 + i * 1.4);
       npc.mesh.rotation.y = -Math.PI * 0.4;
-      npc.speed = 0; // chatting beside the Thattukada pushcart!
+      npc.speed = 0;
     } else if (npc.axis === 'z') {
       npc.mesh.position.set(npc.homeCoord, 0.2, ((i * 23) % 210) - 105);
     } else {
@@ -605,6 +627,19 @@ export function spawnWorldEntities(scene) {
     scene.add(npc.mesh);
     npcs.push(npc);
   }
+  [
+    [-35, -126], [-28, -138], [-150, -158], [-162, -170],
+    [186, -284], [198, -288], [422, -48], [435, -62],
+    [264, 224], [275, 236], [230, 418], [242, 430],
+    [-240, 318], [-250, 330], [-422, 110], [-434, 122]
+  ].forEach(([tx, tz], idx) => {
+    const npc = createKeralaNPC(idx + 3);
+    npc.mesh.position.set(tx, 0.2, tz);
+    npc.mesh.rotation.y = idx * 0.9;
+    npc.speed = 0;
+    scene.add(npc.mesh);
+    npcs.push(npc);
+  });
 
   return { vehicles, policeUnits, npcs };
 }

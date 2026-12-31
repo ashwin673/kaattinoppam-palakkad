@@ -124,19 +124,26 @@
             <span id="hud-cash" class="wallet-amount mono-num">₹1,250</span>
           </div>
           <div class="wallet-sub">
-            <span id="hud-time" class="mono-num">19:15</span>
+            <span id="hud-time" class="mono-num">05:25 PM</span>
             <span class="dot">•</span>
-            <span id="hud-lut-chip">കേരള സന്ധ്യ</span>
+            <span id="hud-lut-chip">പൊൻവെയിൽ</span>
+          </div>
+          <div class="wallet-sub" style="margin-top:2px;color:#5eead4;">
+            <span id="hud-cp-count" class="mono-num">Checkpoints: 0/8</span>
           </div>
         </div>
         <div class="quick-actions">
+          <button id="btn-open-map" class="hud-btn" title="Full Palakkad Map (P)">
+            <span class="key-hint">P</span>
+            <span>Map</span>
+          </button>
           <button id="btn-open-upi" class="hud-btn upi-accent" title="PalPay UPI (U / Tab)">
             <span class="key-hint">U</span>
             <span>PalPay UPI</span>
           </button>
-          <button id="btn-open-gfx" class="hud-btn" title="Graphics & Grading (G)">
+          <button id="btn-open-gfx" class="hud-btn" title="Time & Graphics (G)">
             <span class="key-hint">G</span>
-            <span>FX</span>
+            <span>24h / FX</span>
           </button>
           <button id="btn-toggle-lang" class="hud-btn" title="Language">
             <span id="hud-lang-label">ML+EN</span>
@@ -311,12 +318,16 @@
         </div>
 
         <div class="gfx-section">
-          <label class="gfx-label">Color Grading LUT Preset</label>
+          <label class="gfx-label">24-Hour Time of Day • <strong id="val-tod" class="mono-num">17:25</strong></label>
+          <input type="range" id="rng-tod" min="0" max="23.98" step="0.05" value="17.42" style="width:100%;accent-color:#f6c453;margin-bottom:6px;" />
+          <label class="toggle-row" style="margin-bottom:8px;"><span>Auto 24h Day/Night Cycle</span><input type="checkbox" id="chk-auto-time" checked /></label>
           <div class="lut-grid">
-            <button class="lut-btn active" data-lut="dusk">കേരള സന്ധ്യ<br/><span>Blue-Hour Dusk</span></button>
-            <button class="lut-btn" data-lut="golden">പൊൻവെയിൽ<br/><span>Golden Hour</span></button>
-            <button class="lut-btn" data-lut="monsoon">ഇടവപ്പാതി<br/><span>Monsoon Dusk</span></button>
-            <button class="lut-btn" data-lut="festival">കൽപ്പാത്തി<br/><span>Festival Night</span></button>
+            <button class="lut-btn" data-time="6.35">പുലരി<br/><span>Dawn 06:20</span></button>
+            <button class="lut-btn" data-time="12.5">ഉച്ച<br/><span>Noon 12:30</span></button>
+            <button class="lut-btn active" data-time="17.42">പൊൻവെയിൽ<br/><span>Golden 17:25</span></button>
+            <button class="lut-btn" data-time="19.25">സന്ധ്യ<br/><span>Dusk 19:15</span></button>
+            <button class="lut-btn" data-time="22.0">രാത്രി<br/><span>Night 22:00</span></button>
+            <button class="lut-btn" data-lut="monsoon">മഴ<br/><span>Monsoon Fog</span></button>
           </div>
         </div>
 
@@ -339,8 +350,8 @@
             <input type="range" id="rng-vol" min="0" max="1.8" step="0.05" value="0.90" />
           </label>
           <label class="slider-row">
-            <span>Exposure <strong id="val-exp" class="mono-num">1.16</strong></span>
-            <input type="range" id="rng-exp" min="0.6" max="1.7" step="0.02" value="1.16" />
+            <span>Exposure <strong id="val-exp" class="mono-num">1.12</strong></span>
+            <input type="range" id="rng-exp" min="0.6" max="1.7" step="0.02" value="1.12" />
           </label>
           <label class="slider-row">
             <span>Saturation <strong id="val-sat" class="mono-num">1.10</strong></span>
@@ -354,6 +365,32 @@
           <div>Draw calls: <strong id="stat-draw-calls">0</strong></div>
         </div>
       </aside>
+
+      <!-- Full-Screen Interactive Palakkad District Map (P) -->
+      <div id="full-map-modal" class="map-modal hidden" aria-label="Palakkad District Map">
+        <div class="map-shell">
+          <div class="map-header">
+            <div>
+              <div class="gfx-title">പാലക്കാട് ജില്ലാ മാപ്പ് • Palakkad District GPS</div>
+              <div class="gfx-sub">Click anywhere to set a GPS pin, or select a town to Fast Travel</div>
+            </div>
+            <button id="btn-close-map" class="icon-close">✕</button>
+          </div>
+          <div class="map-body">
+            <canvas id="fullmap-canvas" width="760" height="620"></canvas>
+            <div class="map-sidebar">
+              <div class="gfx-label">Towns &amp; Landmarks (Fast Travel)</div>
+              <div id="map-town-list" class="map-town-list"></div>
+              <div class="map-legend">
+                <span><i style="background:#fbbf24"></i> Story Checkpoint</span>
+                <span><i style="background:#2dd4bf"></i> Bonus Ring (+₹)</span>
+                <span><i style="background:#f43f5e"></i> Custom GPS Pin</span>
+                <span><i style="background:#e2e8f0"></i> NH-544 / NH-966</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- Mobile Touch Controls (shown on touch/narrow viewports) -->
       <div id="touch-controls" class="touch-controls">

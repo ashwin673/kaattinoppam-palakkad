@@ -854,3 +854,94 @@ html, body {
   .speed-card { min-width: 112px; padding: 6px 10px; }
   .speed-num { font-size: 22px; }
 }
+
+/* Full-Screen Interactive Palakkad District Map Modal */
+.map-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 10, 18, 0.78);
+  backdrop-filter: blur(8px);
+  padding: 18px;
+  pointer-events: auto;
+}
+.map-shell {
+  width: min(1040px, 100%);
+  max-height: calc(100vh - 36px);
+  background: #0d141d;
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+}
+.map-header { display: flex; justify-content: space-between; align-items: center; }
+.map-body {
+  display: grid;
+  grid-template-columns: 1fr 250px;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+#fullmap-canvas {
+  width: 100%;
+  height: auto;
+  max-height: calc(100vh - 135px);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: crosshair;
+  background: #13251a;
+}
+.map-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: calc(100vh - 135px);
+}
+.map-town-list { display: flex; flex-direction: column; gap: 5px; }
+.town-item {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  border-radius: 10px;
+  padding: 7px 9px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.town-item:hover { background: rgba(246, 196, 83, 0.16); border-color: var(--gold); }
+.town-item .ti-ml { font-family: var(--font-ml); font-weight: 700; font-size: 12px; display: block; color: #fef3c7; }
+.town-item .ti-en { font-size: 10px; color: var(--text-muted); }
+.town-item .ti-go { font-size: 10px; font-weight: 800; color: #5eead4; white-space: nowrap; }
+.map-legend {
+  margin-top: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.map-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+@media (max-width: 780px) {
+  .map-body { grid-template-columns: 1fr; }
+  .map-sidebar { max-height: 180px; }
+}

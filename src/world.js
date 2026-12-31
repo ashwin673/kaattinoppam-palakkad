@@ -1117,12 +1117,32 @@ export function buildPalakkadWorld(scene, pbr) {
     moteMat.opacity = lutKey === 'monsoon' ? 0.52 : 0.28;
   };
 
+  const applyDayNight = (dn) => {
+    const lit = dn.lampLit;
+    poolMaterials.forEach((pm) => { pm.opacity = 0.56 * lit; });
+    matLampBulb.color.setHex(lit > 0.15 ? 0xfff4d8 : 0xd0d4da).multiplyScalar(lit > 0.15 ? 0.9 + lit * 1.1 : 1.0);
+    matShopGlassA.emissiveIntensity = 0.12 + lit * 0.9;
+    matShopGlassB.emissiveIntensity = 0.12 + lit * 0.85;
+    matWindowLit.emissiveIntensity = 0.1 + lit * 1.0;
+    matFacade.emissiveIntensity = 0.08 + lit * 0.92;
+    volumetricMaterials.forEach((vm) => {
+      vm.uniforms.uBaseAlpha.value = dn.shaft * Math.max(0.25, lit);
+      vm.uniforms.uColor.value.copy(dn.isDay ? dn.sunCol : new THREE.Color('#ffe0ad'));
+    });
+    waterMaterials.forEach((wm) => {
+      wm.uniforms.uSunDir.value.copy(dn.sunDir);
+      wm.uniforms.uSunColor.value.copy(dn.sunCol);
+      wm.uniforms.uSkyColor.value.copy(dn.hor);
+    });
+  };
+
   return {
     colliders,
     totalInstances,
     beaconGroup,
     update,
     applyLUTColors,
+    applyDayNight,
     setBeaconTarget: (pos) => {
       beaconGroup.visible = !!pos;
       if (pos) beaconGroup.position.set(pos.x, 0, pos.z);
