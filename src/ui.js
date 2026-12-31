@@ -298,6 +298,7 @@ export class PalakkadUI {
     document.getElementById('hud-cash').textContent = cashFmt;
     document.getElementById('upi-balance').textContent = `${cashFmt}.00`;
     document.getElementById('hud-lut-chip').textContent = state.lutLabel;
+    if (state.timeLabel) document.getElementById('hud-time').textContent = state.timeLabel;
     document.getElementById('hud-fps').textContent = `${state.fps} FPS`;
     document.getElementById('hud-instances').textContent = `${state.instances} inst`;
     document.getElementById('stat-inst-count').textContent = state.instances;

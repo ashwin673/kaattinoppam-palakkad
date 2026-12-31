@@ -753,7 +753,7 @@ html, body {
 .gfx-panel {
   position: absolute;
   top: 50%;
-  left: 20px;
+  right: 20px;
   transform: translateY(-50%);
   width: min(304px, calc(100vw - 24px));
   max-height: calc(100vh - 36px);

@@ -24,6 +24,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NoToneMapping; // Handled cleanly inside our ColorGradingPass!
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(LUT_PRESETS.golden.fogColor, LUT_PRESETS.golden.fogDensity);
@@ -600,8 +601,10 @@ function animate(now) {
   );
 
   // Render via EffectComposer (Bloom + ACES Color Grading)
+  renderer.info.reset();
   composer.render();
 
+  const lutTimes = { golden: '17:45', monsoon: '18:30', festival: '21:15', neutral: '12:15' };
   ui.updateHUD({
     started: state.started,
     hp: state.hp,
@@ -616,6 +619,7 @@ function animate(now) {
     prompt,
     policeUnits,
     lutLabel: LUT_PRESETS[gfx.lut].labelMl,
+    timeLabel: lutTimes[gfx.lut] || '17:45',
     fps: state.fps,
     instances: world.totalInstances,
     drawCalls: renderer.info.render.calls
