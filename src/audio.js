@@ -215,19 +215,61 @@ export class PalakkadAudio {
     });
   }
 
-  playBump() {
+  playBump(intensity = 0.7) {
     if (!this.ctx || this.muted) return;
+    this.playCrash(intensity);
+  }
+
+  playCrash(intensity = 0.8) {
+    if (!this.ctx || this.muted) return;
+    const k = Math.max(0.25, Math.min(1.6, intensity));
     const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(110, t);
-    osc.frequency.exponentialRampToValueAtTime(34, t + 0.14);
-    gain.gain.setValueAtTime(0.09, t);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.18);
+
+    // 1. Heavy low-end chassis impact thud
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(125 * (0.9 + k * 0.15), t);
+    sub.frequency.exponentialRampToValueAtTime(28, t + 0.24);
+    subG.gain.setValueAtTime(Math.min(0.24, 0.12 * k), t);
+    subG.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    sub.connect(subG); subG.connect(this.ctx.destination);
+    sub.start(t); sub.stop(t + 0.3);
+
+    // 2. Filtered noise metal crunch burst
+    const len = Math.floor(this.ctx.sampleRate * 0.28);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.32));
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(980, t);
+    bp.frequency.exponentialRampToValueAtTime(320, t + 0.26);
+    bp.Q.value = 1.4;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(Math.min(0.2, 0.11 * k), t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    src.connect(bp); bp.connect(ng); ng.connect(this.ctx.destination);
+    src.start(t);
+  }
+
+  playScreech() {
+    if (!this.ctx || this.muted || (this._lastScreech && performance.now() - this._lastScreech < 180)) return;
+    this._lastScreech = performance.now();
+    const t = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.16);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 2150; bp.Q.value = 8.5;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.018, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    src.connect(bp); bp.connect(g); g.connect(this.ctx.destination);
+    src.start(t);
   }
 }

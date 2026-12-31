@@ -343,6 +343,36 @@ export function buildPalakkadWorld(scene, pbr) {
       awning.castShadow = true;
       g.add(awning);
 
+      // Concrete veranda columns & awning support posts
+      [-w * 0.45, w * 0.45].forEach((px) => {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.05, 0.32), matChajja);
+        col.position.set(px, 1.52, d * 0.5 + 1.85);
+        col.castShadow = true;
+        g.add(col);
+      });
+
+      // Upper-floor concrete balcony slab & handrail when 2-storey
+      if (wallH >= 6.5) {
+        const balc = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.18, 1.15), matChajja);
+        balc.position.set(0, 4.35, d * 0.5 + 0.58);
+        balc.castShadow = true;
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.08, 0.08), matDarkFrame);
+        rail.position.set(0, 5.15, d * 0.5 + 1.08);
+        g.add(balc, rail);
+        for (let rx = -w * 0.42; rx <= w * 0.42; rx += 1.05) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.06), matDarkFrame);
+          post.position.set(rx, 4.78, d * 0.5 + 1.08);
+          g.add(post);
+        }
+        // Iconic Kerala outdoor AC condenser box on side wall
+        const ac = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.62, 0.92), matChajja);
+        ac.position.set(w * 0.5 + 0.22, 4.65, 0);
+        const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 12), matDarkFrame);
+        acFan.rotation.z = Math.PI / 2;
+        acFan.position.set(w * 0.5 + 0.42, 4.65, -0.14);
+        g.add(ac, acFan);
+      }
+
       // Optional crisp backlit white fascia Malayalam signboards
       signs.forEach((sg, idx) => {
         const sw = (w - 1.2) / signs.length - 0.3;
@@ -368,6 +398,7 @@ export function buildPalakkadWorld(scene, pbr) {
 
   // Helper: Sleek Green Kerala Curved-Arm Streetlamp + Ground Light Pool + Soft Volumetric Cone!
   const heroLampPositions = [];
+  const heroPointLights = [];
   const addKeralaStreetlamp = (x, z, armDirX = -1, withRealLight = false) => {
     const g = new THREE.Group();
     g.position.set(x, 0.22, z);
@@ -394,11 +425,12 @@ export function buildPalakkadWorld(scene, pbr) {
     pool.position.set(x + armDirX * 2.2, 0.08, z);
     scene.add(pool);
 
-    // Real PointLight ONLY on hero foreground lamps for gorgeous crisp illumination on white walls & tarmac!
+    // Real PointLight ONLY on hero foreground lamps (auto-toggled OFF in daylight!)
     if (withRealLight) {
       const pl = new THREE.PointLight('#ffdca0', 38, 28, 1.6);
       pl.position.set(x + armDirX * 1.65, 6.1, z);
       scene.add(pl);
+      heroPointLights.push(pl);
     }
 
     // Compact concrete pole base plinth
@@ -1043,23 +1075,52 @@ export function buildPalakkadWorld(scene, pbr) {
   const motes = new THREE.Points(moteGeo, moteMat);
   scene.add(motes);
 
-  // Story Waypoint Beacon
+  // Zebra Crosswalks at Sultanpet Hero Junction (x=40, z=40 & z=-40 & z=0)
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf4f5f7, opacity: 0.92, transparent: true });
+  [0, -40, 40].forEach((cz) => {
+    for (let sx = -5.5; sx <= 5.5; sx += 1.65) {
+      const st = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 3.2), stripeMat);
+      st.rotation.x = -Math.PI / 2;
+      st.position.set(40 + sx, 0.064, cz + 8.5);
+      scene.add(st);
+    }
+  });
+
+  // Cycling Traffic Signal Pole at Sultanpet Junction (47.5, -34)
+  const sigPole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.2, 8), matDarkFrame);
+  sigPole.position.set(47.4, 2.6, -34);
+  const sigBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.55, 0.36), matDarkFrame);
+  sigBox.position.set(47.4, 4.9, -34);
+  const sigR = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2b2b').multiplyScalar(2.0) }));
+  sigR.position.set(47.4, 5.38, -33.8);
+  const sigA = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color('#fbbf24').multiplyScalar(2.0) }));
+  sigA.position.set(47.4, 4.9, -33.8);
+  const sigG = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color('#22c55e').multiplyScalar(2.0) }));
+  sigG.position.set(47.4, 4.42, -33.8);
+  scene.add(sigPole, sigBox, sigR, sigA, sigG);
+
+  // Upgraded Unmistakable GTA-Style Story Waypoint Beacon
   const beaconGroup = new THREE.Group();
   const beaconRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.6, 3.5, 32),
-    new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    new THREE.RingGeometry(3.2, 4.3, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
   );
   beaconRing.rotation.x = -Math.PI / 2;
-  beaconRing.position.y = 0.26;
+  beaconRing.position.y = 0.28;
   const beaconBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.95, 2.0, 22, 20, 1, true),
+    new THREE.CylinderGeometry(1.15, 2.6, 30, 20, 1, true),
     new THREE.MeshBasicMaterial({
       color: new THREE.Color('#f59e0b').multiplyScalar(1.4),
-      transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+      transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
     })
   );
-  beaconBeam.position.y = 11;
-  beaconGroup.add(beaconRing, beaconBeam);
+  beaconBeam.position.y = 15;
+  const beaconDiamond = new THREE.Mesh(
+    new THREE.OctahedronGeometry(1.55, 0),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe066').multiplyScalar(1.6) })
+  );
+  beaconDiamond.position.y = 6.2;
+  beaconGroup.add(beaconRing, beaconBeam, beaconDiamond);
   scene.add(beaconGroup);
 
   const update = (time, dt, opts) => {
@@ -1074,7 +1135,12 @@ export function buildPalakkadWorld(scene, pbr) {
     });
     instancedGroups.forEach((g) => { g.visible = opts.instancing; });
 
-    // Distant airplane cruising silently across twilight sky with blinking strobe!
+    // Cycle Sultanpet traffic light (Green -> Amber -> Red)
+    const phase = time % 12;
+    sigG.visible = phase < 6;
+    sigA.visible = phase >= 6 && phase < 7.8;
+    sigR.visible = phase >= 7.8;
+
     planeGroup.position.x = -120 + ((time * 4.5) % 260);
     planeGroup.position.y = 66 + Math.sin(time * 0.3) * 1.5;
     pRed.visible = Math.sin(time * 4.2) > 0.1;
@@ -1092,7 +1158,9 @@ export function buildPalakkadWorld(scene, pbr) {
     }
 
     beaconBeam.rotation.y += dt * 0.9;
-    const s = 0.94 + Math.sin(time * 3.8) * 0.1;
+    beaconDiamond.rotation.y += dt * 2.2;
+    beaconDiamond.position.y = 6.2 + Math.sin(time * 3.2) * 0.65;
+    const s = 0.94 + Math.sin(time * 3.8) * 0.12;
     beaconRing.scale.set(s, s, 1);
     lanternMeshes.forEach((lm, idx) => {
       const f = 0.9 + Math.sin(time * 8.0 + idx * 1.7) * 0.1;
@@ -1120,13 +1188,14 @@ export function buildPalakkadWorld(scene, pbr) {
   const applyDayNight = (dn) => {
     const lit = dn.lampLit;
     poolMaterials.forEach((pm) => { pm.opacity = 0.56 * lit; });
+    heroPointLights.forEach((pl) => { pl.intensity = 42 * lit; });
     matLampBulb.color.setHex(lit > 0.15 ? 0xfff4d8 : 0xd0d4da).multiplyScalar(lit > 0.15 ? 0.9 + lit * 1.1 : 1.0);
-    matShopGlassA.emissiveIntensity = 0.12 + lit * 0.9;
-    matShopGlassB.emissiveIntensity = 0.12 + lit * 0.85;
-    matWindowLit.emissiveIntensity = 0.1 + lit * 1.0;
-    matFacade.emissiveIntensity = 0.08 + lit * 0.92;
+    matShopGlassA.emissiveIntensity = 0.04 + lit * 0.9;
+    matShopGlassB.emissiveIntensity = 0.04 + lit * 0.85;
+    matWindowLit.emissiveIntensity = 0.05 + lit * 1.0;
+    matFacade.emissiveIntensity = 0.04 + lit * 0.92;
     volumetricMaterials.forEach((vm) => {
-      vm.uniforms.uBaseAlpha.value = dn.shaft * Math.max(0.25, lit);
+      vm.uniforms.uBaseAlpha.value = dn.shaft * Math.max(0.1, lit);
       vm.uniforms.uColor.value.copy(dn.isDay ? dn.sunCol : new THREE.Color('#ffe0ad'));
     });
     waterMaterials.forEach((wm) => {

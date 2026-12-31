@@ -68,6 +68,12 @@
 
     <!-- Main Active HUD -->
     <div id="hud" class="hud hidden">
+      <!-- GTA-Style 3D-to-2D Floating Screen Waypoint Marker -->
+      <div id="screen-waypoint" class="screen-waypoint hidden">
+        <div class="sw-diamond"></div>
+        <div id="sw-dist" class="sw-dist mono-num">0m</div>
+      </div>
+
       <!-- Top Left: District + Minimap + Health/Boost -->
       <div class="hud-top-left">
         <div class="minimap-shell">
@@ -124,9 +130,9 @@
             <span id="hud-cash" class="wallet-amount mono-num">₹1,250</span>
           </div>
           <div class="wallet-sub">
-            <span id="hud-time" class="mono-num">05:25 PM</span>
+            <span id="hud-time" class="mono-num">09:30 AM</span>
             <span class="dot">•</span>
-            <span id="hud-lut-chip">പൊൻവെയിൽ</span>
+            <span id="hud-lut-chip">രാവിലെ</span>
           </div>
           <div class="wallet-sub" style="margin-top:2px;color:#5eead4;">
             <span id="hud-cp-count" class="mono-num">Checkpoints: 0/8</span>
@@ -318,16 +324,16 @@
         </div>
 
         <div class="gfx-section">
-          <label class="gfx-label">24-Hour Time of Day • <strong id="val-tod" class="mono-num">17:25</strong></label>
-          <input type="range" id="rng-tod" min="0" max="23.98" step="0.05" value="17.42" style="width:100%;accent-color:#f6c453;margin-bottom:6px;" />
+          <label class="gfx-label">24-Hour Time of Day • <strong id="val-tod" class="mono-num">09:30 AM</strong></label>
+          <input type="range" id="rng-tod" min="0" max="23.98" step="0.05" value="9.5" style="width:100%;accent-color:#f6c453;margin-bottom:6px;" />
           <label class="toggle-row" style="margin-bottom:8px;"><span>Auto 24h Day/Night Cycle</span><input type="checkbox" id="chk-auto-time" checked /></label>
           <div class="lut-grid">
-            <button class="lut-btn" data-time="6.35">പുലരി<br/><span>Dawn 06:20</span></button>
+            <button class="lut-btn" data-time="6.45">പുലരി<br/><span>Dawn 06:25</span></button>
+            <button class="lut-btn active" data-time="9.5">രാവിലെ<br/><span>Morning 09:30</span></button>
             <button class="lut-btn" data-time="12.5">ഉച്ച<br/><span>Noon 12:30</span></button>
-            <button class="lut-btn active" data-time="17.42">പൊൻവെയിൽ<br/><span>Golden 17:25</span></button>
+            <button class="lut-btn" data-time="17.5">പൊൻവെയിൽ<br/><span>Golden 17:30</span></button>
             <button class="lut-btn" data-time="19.25">സന്ധ്യ<br/><span>Dusk 19:15</span></button>
             <button class="lut-btn" data-time="22.0">രാത്രി<br/><span>Night 22:00</span></button>
-            <button class="lut-btn" data-lut="monsoon">മഴ<br/><span>Monsoon Fog</span></button>
           </div>
         </div>
 

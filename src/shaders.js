@@ -38,18 +38,42 @@ export function createSkyDomeMaterial() {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
       }
 
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash(i);
+        float b = hash(i + vec2(1.0, 0.0));
+        float c = hash(i + vec2(0.0, 1.0));
+        float d = hash(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
       void main() {
         vec3 d = normalize(vWorldDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.26, h));
-        col = mix(col, uTopColor, smoothstep(0.20, 0.85, h));
+        vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
+        col = mix(col, uTopColor, smoothstep(0.22, 0.85, h));
 
-        // Soft solar / moon glow near horizon
+        // Realistic drifting tropical cumulus clouds lit by sun/moon!
+        if (d.y > 0.025) {
+          vec2 cuv = d.xz / (d.y + 0.19) * 1.15 + vec2(uTime * 0.012, uTime * 0.004);
+          float cl = noise(cuv) * 0.55 + noise(cuv * 2.1 + 3.7) * 0.30 + noise(cuv * 4.3 + 8.1) * 0.15;
+          float cMask = smoothstep(0.49, 0.78, cl) * smoothstep(0.025, 0.16, d.y);
+          float sunEdge = max(dot(d, uSunDir), 0.0);
+          vec3 cloudShadow = mix(uTopColor, uHorizonColor, 0.55) * 0.88;
+          vec3 cloudLit = mix(vec3(0.95, 0.96, 0.98), uSunColor, 0.55);
+          float dayBright = clamp(uSunStrength, 0.15, 1.0);
+          vec3 cloudCol = mix(cloudShadow, cloudLit, smoothstep(0.3, 0.95, cl) * 0.75 + sunEdge * 0.35) * (0.45 + 0.65 * dayBright);
+          col = mix(col, cloudCol, cMask * 0.72);
+        }
+
+        // Crisp solar / moon disc & scattering glow
         float sunAmt = max(dot(d, uSunDir), 0.0);
-        col += uSunColor * pow(sunAmt, 9.0) * 0.28 * uSunStrength;
-        col += uSunColor * pow(sunAmt, 140.0) * 0.85 * uSunStrength;
+        col += uSunColor * pow(sunAmt, 10.0) * 0.32 * uSunStrength;
+        col += uSunColor * pow(sunAmt, 200.0) * 1.35 * uSunStrength;
 
-        // Crisp subtle evening stars (like Kerala blue-hour sky!)
+        // Crisp evening/night stars
         if (uStars > 0.01 && d.y > 0.1) {
           vec2 st = floor(d.xz / (d.y + 0.08) * 165.0);
           float r = hash(st);

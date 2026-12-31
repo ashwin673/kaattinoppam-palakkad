@@ -588,12 +588,13 @@ export function createSkyEnvironment(renderer, preset = 'dusk') {
   const ctx = c.getContext('2d');
 
   const palettes = {
+    day: ['#1b5ca8', '#569ee0', '#cfe6f7', '#4f6c3c'],
     dusk: ['#0f182e', '#1b2742', '#313d54', '#16171c'],
     golden: ['#1b3760', '#c97848', '#f5c989', '#2f3d28'],
     monsoon: ['#142030', '#384c63', '#7a90a3', '#1e2824'],
     festival: ['#070b1a', '#161b3a', '#4a3040', '#181414']
   };
-  const p = palettes[preset] || palettes.dusk;
+  const p = palettes[preset] || palettes.day;
   const grad = ctx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0.0, p[0]);
   grad.addColorStop(0.42, p[1]);

@@ -31,14 +31,15 @@ You play as **Arjun (`അർജുൻ`)**, a sound engineer returning home to Pa
 6. **Chapter 6 — `ഭാരതപ്പുഴയിലെ ഓട്ടം` (Ottapalam River Escape):** Outrun the **Kerala Police** west to **Ottapalam Bharathapuzha Bridge** (or clear the e-Challan via UPI).
 7. **Chapter 7 — `രഥോത്സവത്തിന്റെ വെളിച്ചം` (Light of the Ratholsavam):** Return the proof to **Kalpathy Temple Gate** to clear Ravi Chettan, earn `₹5,000` on your PalPay Soundbox, and celebrate under the festival night sky!
 
-## Rendering Pipeline
+## Rendering & Physics Pipeline (Three.js / WebGL)
 
-- **24-Hour Dynamic Day/Night Cycle:** Continuous live `HH:MM AM/PM` clock moving smoothly through Dawn, Bright Noon, Golden Hour, Kerala Blue-Hour Dusk, and Starry Night — with auto-switching streetlamp pools, shopfront lights, volumetric cones, and vehicle headlight beams (plus manual time scrubber & Monsoon Fog inside **`G` — `24h / FX`**).
-- **Instancing (`THREE.InstancedMesh`):** **4,300+ instanced objects** (coconut/palmyra palms, paddy stalks, streetlamps & ground pools, outer Kerala houses).
-- **Procedural PBR Textures (8 sets):** Paired albedo, Sobel-derived normal, roughness, and emissive maps for red laterite (*vettukallu*), wet asphalt with white dashed markings, terracotta Mangalore roof tiles, Kerala lime plaster, concrete sidewalks, shopfronts, terrain, and palm bark.
-- **Reflections:** Procedural `PMREMGenerator` sky environment maps for clearcoat vehicles + custom GLSL Fresnel reflective water for the Palakkad Fort moat, Malampuzha Reservoir, Kalpathy River, and Bharathapuzha River.
-- **Emissive Bloom & Volumetric Light:** Tight `UnrealBloomPass` for crisp streetlamps, backlit Malayalam lightboxes, headlights, and beacons + subtle volumetric cones and evening air motes.
-- **Color Grading:** Custom `ColorGradingShader` with ACES Filmic tone mapping, lift/gamma/gain wheels, temperature/tint, saturation, vignette, and chromatic aberration.
+*(Runs directly in Chrome via WebGL/Three.js — no download or Unreal Engine plugin required.)*
+
+- **Starts in Bright Daylight (`09:30 AM`) + 24-Hour Dynamic Cycle:** Opens in crisp sunny Palakkad morning daylight with drifting sunlit cumulus clouds and ticks smoothly through Morning → Noon → Golden Hour → Blue-Hour Dusk → Starry Night → Dawn. Streetlamp lights, pools, shopfronts, and headlight beams switch **OFF** in daylight and **ON** at dusk/night.
+- **Dynamic Player-Tracking Shadows:** Crisp `PCFSoftShadowMap` directional sun shadows follow your vehicle across the entire Palakkad district so shadows never vanish away from town.
+- **Real Crash Physics & VFX:** Vehicle-to-vehicle and wall collisions with push-apart impulse, metallic **sparks**, tumbling **debris**, billowing **crash dust**, **engine damage smoke** below 50% HP, asphalt **tire skid marks**, **drift tire screech SFX**, **metal crunch audio**, **camera shake**, and NPC bump reactions.
+- **GTA-Style Checkpoints & GPS:** On-screen floating diamond waypoint marker with live distance (`m`), pulsing 3D beacon diamond, 7 story chapters, 8 bonus checkpoint rings (`₹150–₹500`), live GPS minimap, and **`P`** full-screen interactive Palakkad map with Fast Travel & click-to-pin GPS.
+- **Instancing, PBR & Reflections:** **4,300+ instanced objects**, 8 paired procedural PBR texture sets (albedo/normal/roughness/emissive), dynamic Day/Golden/Dusk `PMREMGenerator` reflections on clearcoat cars, Fresnel reflective water/rivers, restrained `UnrealBloomPass`, and ACES Filmic `ColorGradingShader`.
 
 ## Controls
 
@@ -50,7 +51,7 @@ You play as **Arjun (`അർജുൻ`)**, a sound engineer returning home to Pa
 | `U` / `Tab` | Open **PalPay UPI** phone (Demo PIN: **`1408`**) |
 | `G` | Open **24h Time & Graphics** panel |
 | `Shift` | Boost / Sprint |
-| `Space` | Drift / Handbrake |
+| `Space` | Drift / Handbrake (skid marks & tire smoke!) |
 | `H` | Multi-tone Horn (Aanavandi / Auto) |
 | `C` | Toggle Camera Distance |
 | `M` | Mute / Unmute Web Audio |
