@@ -3,6 +3,7 @@ import { createMalayalamSignTexture } from './textures.js';
 import { createReflectiveWaterMaterial } from './shaders.js';
 import { BONUS_CHECKPOINTS } from './story.js';
 import { HIGHWAY_SEGMENTS, VEHICLE_RESTRICTED_ZONES } from './road_data.js';
+export { HIGHWAY_SEGMENTS } from './road_data.js';
 
 // MASSIVE Google-Maps-inspired Palakkad Highway Network (~2,100 x 1,940 world units!)
 // Shared by BOTH 3D road geometry AND full-screen GPS map / minimap.
