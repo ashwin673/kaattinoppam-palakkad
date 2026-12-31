@@ -779,6 +779,7 @@ export function buildPalakkadWorld(scene, pbr) {
     bp.position.set(27, 0.85, bz);
     bp.castShadow = true;
     scene.add(bp);
+    addBoxCollider(27, bz, 14, 0.6);
   });
 
   const wallH = 6.8;
@@ -797,7 +798,9 @@ export function buildPalakkadWorld(scene, pbr) {
     addBoxCollider(s.x, s.z, s.w, s.d);
   });
   const gateTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.2, 10), matLaterite);
+  gateTop.userData.noCollider = true; // overhead lintel; pedestrians can pass under it.
   gateTop.position.set(20.5, 6.2, 0);
+  gateTop.castShadow = true;
   scene.add(gateTop);
   addSign(22.6, 6.4, 0, Math.PI / 2, 7.6, 1.9, 'പാലക്കാട് കോട്ട', 'PALAKKAD FORT', {
     bg: '#3f190e', border: '#f5b041', text: '#ffe8b0', sub: '#fde68a', lightBox: false, emissiveColor: '#f59e0b', emissiveIntensity: 0.72
@@ -811,6 +814,7 @@ export function buildPalakkadWorld(scene, pbr) {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(4.65, 4.4, 0.7, 16), matSidewalk);
     cap.position.set(bx, wallH + 2.0, bz);
     scene.add(cap);
+    colliders.push({ x: bx, z: bz, hw: 4.9, hd: 4.9 });
     addLampPillar(bx * 0.78, bz * 0.78, 1.0);
   });
 
@@ -908,7 +912,9 @@ export function buildPalakkadWorld(scene, pbr) {
     const x = (rand() - 0.5) * 460;
     const z = (rand() - 0.5) * 400 + 20;
     if (isNearRoad(x, z) || isInsideLandmark(x, z)) continue;
-    palmCoords.push({ x, z, s: 0.78 + rand() * 0.62, rot: rand() * Math.PI * 2, lean: 0.06 + rand() * 0.14 });
+    const s = 0.78 + rand() * 0.62;
+    palmCoords.push({ x, z, s, rot: rand() * Math.PI * 2, lean: 0.06 + rand() * 0.14 });
+    addBoxCollider(x, z, 0.75 * s, 0.75 * s);
   }
   const palmTrunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 10.6, 6);
   palmTrunkGeo.translate(0, 5.3, 0);
@@ -1176,6 +1182,21 @@ export function buildPalakkadWorld(scene, pbr) {
       wm.uniforms.uSkyColor.value.copy(dn.hor);
     });
   };
+
+  // Capture solid box based architecture from its rendered scene graph. This
+  // supplies static physics geometry for the procedural homes, shops and blocks.
+  scene.updateMatrixWorld(true);
+  scene.traverse((mesh) => {
+    if (!mesh.isMesh || mesh.userData?.noCollider || !mesh.geometry?.parameters) return;
+    const p = mesh.geometry.parameters;
+    if (p.width == null || p.depth == null || p.height < 1.2 || p.width < 2.5 || p.depth < 2.5) return;
+    const wp = mesh.getWorldPosition(new THREE.Vector3());
+    const a = Math.abs(mesh.rotation.y || 0);
+    const w = Math.abs(Math.cos(a)) * p.width + Math.abs(Math.sin(a)) * p.depth;
+    const d = Math.abs(Math.sin(a)) * p.width + Math.abs(Math.cos(a)) * p.depth;
+    if (colliders.some((c) => Math.abs(c.x - wp.x) < 0.1 && Math.abs(c.z - wp.z) < 0.1 && Math.abs(c.hw * 2 - w) < 0.25 && Math.abs(c.hd * 2 - d) < 0.25)) return;
+    addBoxCollider(wp.x, wp.z, w, d);
+  });
 
   return {
     colliders,

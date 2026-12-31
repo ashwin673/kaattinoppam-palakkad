@@ -2,51 +2,10 @@ import * as THREE from 'three';
 import { createMalayalamSignTexture } from './textures.js';
 import { createReflectiveWaterMaterial } from './shaders.js';
 import { BONUS_CHECKPOINTS } from './story.js';
+import { HIGHWAY_SEGMENTS, VEHICLE_RESTRICTED_ZONES } from './road_data.js';
 
 // MASSIVE Google-Maps-inspired Palakkad Highway Network (~2,100 x 1,940 world units!)
 // Shared by BOTH 3D road geometry AND full-screen GPS map / minimap.
-export const HIGHWAY_SEGMENTS = [
-  // Town core ring (wider realistic arterial roads)
-  { ax: -140, az: -150, bx: 150, bz: -150, w: 18, label: 'Town Ring N' },
-  { ax: -140, az: 145, bx: 150, bz: 145, w: 18, label: 'Town Ring S' },
-  { ax: -140, az: -150, bx: -140, bz: 145, w: 17, label: 'Town Ring W' },
-  { ax: 150, az: -150, bx: 150, bz: 145, w: 18, label: 'Stadium Bypass', highway: true },
-
-  // NH-544 4-Lane Divided Highway East: Sultanpet -> Stadium -> Kalmandapam -> Chandranagar -> Kanjikode -> Walayar Border!
-  { ax: 40, az: 0, bx: 165, bz: 32, w: 22, label: 'Stadium Link', highway: true },
-  { ax: 165, az: 32, bx: 295, bz: -24, w: 24, label: 'NH-544 Kalmandapam', highway: true },
-  { ax: 295, az: -24, bx: 465, bz: -72, w: 24, label: 'NH-544 Chandranagar', highway: true },
-  { ax: 465, az: -72, bx: 695, bz: -108, w: 24, label: 'NH-544 Kanjikode', highway: true },
-  { ax: 695, az: -108, bx: 895, bz: -135, w: 24, label: 'NH-544 Walayar Gap', highway: true },
-
-  // NH-544 South-West: Palakkad Fort -> Alathur Bypass
-  { ax: 0, az: 40, bx: -455, bz: 620, w: 22, label: 'NH-544 Alathur Rd', highway: true },
-
-  // NH-966 North-West: Fort -> Victoria -> Kalpathy -> Olavakkode Railway -> Mannarkkad
-  { ax: 0, az: -40, bx: -12, bz: -135, w: 18, label: 'Victoria College Rd' },
-  { ax: -12, az: -135, bx: -55, bz: -265, w: 18, label: 'Kalpathy Heritage Rd' },
-  { ax: -55, az: -265, bx: -290, bz: -310, w: 20, label: 'Olavakkode Rd', highway: true },
-  { ax: -290, az: -310, bx: -690, bz: -610, w: 20, label: 'NH-966 Mannarkkad Rd', highway: true },
-
-  // Malampuzha Dam Road (NE)
-  { ax: 86, az: -185, bx: 350, bz: -560, w: 18, label: 'Malampuzha Dam Rd', highway: true },
-  { ax: 40, az: -40, bx: 86, bz: -185, w: 17, label: 'Hospital–Workshop Rd' },
-
-  // Palakkad -> KSRTC -> Chittur -> Kollengode Palace (SE)
-  { ax: 125, az: 145, bx: 470, bz: 420, w: 19, label: 'Palakkad–Chittur Rd', highway: true },
-  { ax: 470, az: 420, bx: 420, bz: 815, w: 17, label: 'Kollengode Paddy Rd' },
-
-  // Palakkad -> Residential Colony -> Ottapalam & Bharathapuzha River (W)
-  { ax: -40, az: 0, bx: -145, bz: 68, w: 16, label: 'Colony Lane' },
-  { ax: -145, az: 68, bx: -845, bz: 225, w: 20, label: 'Ottapalam Rd', highway: true },
-
-  // Long Scenic Cross-District Loop Highways
-  { ax: -455, az: 620, bx: 420, bz: 815, w: 16, label: 'Alathur–Kollengode Link' },
-  { ax: -455, az: 620, bx: -845, bz: 225, w: 16, label: 'Ottapalam–Alathur Link' },
-  { ax: 350, az: -560, bx: 895, bz: -135, w: 16, label: 'Malampuzha–Walayar Rd' },
-  { ax: -690, az: -610, bx: 350, bz: -560, w: 16, label: 'Foothills Scenic Hwy' }
-];
-
 export const RIVERS = [
   { name: 'ഭാരതപ്പുഴ', x: -875, z: 230, w: 68, len: 860, rotY: 0.22 },
   { name: 'കൽപ്പാത്തി പുഴ', x: -160, z: -340, w: 30, len: 520, rotY: 1.48 }
@@ -407,6 +366,19 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
         cg.add(body, cw);
       }
     }
+    // Static box colliders are derived from the same visible building meshes.
+    // Roofs and small trim are skipped; compound walls stay separately walkable.
+    cg.updateMatrixWorld(true);
+    cg.traverse((mesh) => {
+      if (!mesh.isMesh || !mesh.geometry?.parameters) return;
+      const p = mesh.geometry.parameters;
+      if (p.width == null || p.depth == null || p.height < 1.2 || p.width < 6 || p.depth < 6) return;
+      const a = Math.abs(mesh.rotation.y || 0);
+      const hw = (Math.abs(Math.cos(a)) * p.width + Math.abs(Math.sin(a)) * p.depth) * 0.5;
+      const hd = (Math.abs(Math.sin(a)) * p.width + Math.abs(Math.cos(a)) * p.depth) * 0.5;
+      const worldPos = mesh.getWorldPosition(new THREE.Vector3());
+      addDistBox(worldPos.x, worldPos.z, hw * 2, hd * 2);
+    });
     scene.add(cg);
     registerChunk(cg, cx, cz, 560);
   };
@@ -611,7 +583,14 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     const z = (Math.random() - 0.5) * 1850 + 40;
     if (Math.abs(x) < 175 && Math.abs(z) < 175) continue;
     if (z < -540 && x > 60 && x < 640) continue;
+    const nearRoad = HIGHWAY_SEGMENTS.some((s) => {
+      const dx = s.bx - s.ax, dz = s.bz - s.az;
+      const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - (s.ax + dx * t), z - (s.az + dz * t)) < s.w * 0.5 + 5;
+    });
+    if (nearRoad) continue;
     palmPositions.push({ x, z, s: 1.0 + Math.random() * 0.85, rot: Math.random() * Math.PI * 2 });
+    addDistBox(x, z, 0.8, 0.8);
   }
   const tGeo = new THREE.CylinderGeometry(0.22, 0.38, 12, 5).translate(0, 6, 0);
   const cGeo = new THREE.ConeGeometry(4.6, 3.0, 6).translate(0, 11.8, 0);
@@ -669,6 +648,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     bonusCollected,
     colliders,
     circleColliders,
+    roadSegments: HIGHWAY_SEGMENTS,
     roadMats,
     update,
     waterMats

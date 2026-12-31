@@ -8,7 +8,8 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { createPBRLibrary, createSkyEnvironment } from './textures.js';
 import { createSkyDomeMaterial, ColorGradingShader } from './shaders.js';
 import { buildPalakkadWorld } from './world.js';
-import { buildExtendedPalakkadDistrict } from './district.js';
+import { buildExtendedPalakkadDistrict, VEHICLE_RESTRICTED_ZONES } from './district.js';
+import { findRoadRoute, nearestRoadPoint, routeIsValid } from './navigation.js';
 import { createPlayerMesh, spawnWorldEntities } from './entities.js';
 import { STORY_CHAPTERS, UPI_CONTACTS, INTERACTABLES, WORLD_BOUNDS, DISTRICTS } from './story.js';
 import { sampleDayNight, formatClock12h } from './cycle.js';
@@ -680,7 +681,7 @@ function triggerCrashImpact(pos, intensity, hitPolice = false) {
   }
 }
 
-function resolveCollisions(pos, radius) {
+function resolveCollisions(pos, radius, vehicle = false) {
   let hit = false;
   const allBoxes = [world.colliders, district.colliders || []];
   for (const list of allBoxes) {
@@ -716,9 +717,43 @@ function resolveCollisions(pos, radius) {
       hit = true;
     }
   }
+  if (vehicle) for (const zone of VEHICLE_RESTRICTED_ZONES) {
+    if (pos.x >= zone.minX && pos.x <= zone.maxX && pos.z >= zone.minZ && pos.z <= zone.maxZ) {
+      const exits = [
+        [Math.abs(pos.x - zone.minX), zone.minX - radius, pos.z],
+        [Math.abs(zone.maxX - pos.x), zone.maxX + radius, pos.z],
+        [Math.abs(pos.z - zone.minZ), pos.x, zone.minZ - radius],
+        [Math.abs(zone.maxZ - pos.z), pos.x, zone.maxZ + radius]
+      ].sort((a, b) => a[0] - b[0]);
+      pos.x = exits[0][1]; pos.z = exits[0][2]; hit = true;
+    }
+  }
   pos.x = Math.max(WORLD_BOUNDS.minX + 10, Math.min(WORLD_BOUNDS.maxX - 10, pos.x));
   pos.z = Math.max(WORLD_BOUNDS.minZ + 10, Math.min(WORLD_BOUNDS.maxZ - 10, pos.z));
   return hit;
+}
+
+// Sweep the whole requested move in short steps so fast vehicles cannot tunnel through walls.
+function moveWithCollision(pos, from, radius, vehicle = false) {
+  const dx = pos.x - from.x, dz = pos.z - from.z;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / Math.max(0.3, radius * 0.45)));
+  let hit = false;
+  for (let i = 1; i <= steps; i++) {
+    pos.x = from.x + dx * i / steps; pos.z = from.z + dz * i / steps;
+    if (resolveCollisions(pos, radius, vehicle)) { hit = true; break; }
+  }
+  return hit;
+}
+
+function constrainToRoad(pos, radius, segments) {
+  const road = nearestRoadPoint(pos.x, pos.z, segments);
+  if (!road) return false;
+  const limit = Math.max(0, road.segment.w * 0.5 - radius);
+  if (road.distance <= limit) return false;
+  const dx = pos.x - road.x, dz = pos.z - road.z;
+  const scale = limit / (road.distance || 1);
+  pos.x = road.x + dx * scale; pos.z = road.z + dz * scale;
+  return true;
 }
 
 function resolveVehicleCrash(playerVeh) {
@@ -872,6 +907,7 @@ function animate(now) {
     const highSpdAtten = 1.0 / (1.0 + Math.pow(spdAbs / 18, 1.4) * 0.55);
     const turnGain = sp.turnRate * wetGrip * (drift ? 1.25 : 1.0) * lowSpdGain * highSpdAtten;
     v.mesh.rotation.y += v.steerSmooth * turnGain * (v.speed >= 0 ? 1 : -1) * dt;
+    const vehicleFrom = { x: v.mesh.position.x, z: v.mesh.position.z };
     v.mesh.position.x += Math.sin(v.mesh.rotation.y) * v.speed * dt;
     v.mesh.position.z += Math.cos(v.mesh.rotation.y) * v.speed * dt;
 
@@ -883,7 +919,8 @@ function animate(now) {
     v.mesh.rotation.x = THREE.MathUtils.lerp(v.mesh.rotation.x, targetPitch, dt * 7);
     v.mesh.rotation.z = THREE.MathUtils.lerp(v.mesh.rotation.z, targetRoll, dt * 7);
 
-    if (resolveCollisions(v.mesh.position, sp.radius)) {
+    constrainToRoad(v.mesh.position, sp.radius, district.roadSegments);
+    if (moveWithCollision(v.mesh.position, vehicleFrom, sp.radius, true)) {
       const impact = Math.abs(v.speed) / 14;
       if (impact > 0.28) { triggerCrashImpact(v.mesh.position, impact, false); v.hp = Math.max(8, v.hp - Math.round(5 + impact * 10)); }
       v.speed *= -0.34;
@@ -992,6 +1029,35 @@ function animate(now) {
     return Math.atan2(dx, dz);
   };
 
+  const drivePoliceRoadRoute = (v, target, speed, radius) => {
+    v.routeTimer = (v.routeTimer || 0) - dt;
+    const targetRoad = nearestRoadPoint(target.x, target.z, district.roadSegments);
+    if (!targetRoad) return false;
+    if (v.routeTimer <= 0 || !v.roadRoute) {
+      const blockers = {
+        boxes: [...world.colliders, ...(district.colliders || [])],
+        circles: district.circleColliders || [], restricted: VEHICLE_RESTRICTED_ZONES, radius
+      };
+      const path = findRoadRoute(v.mesh.position, targetRoad, district.roadSegments, blockers);
+      const points = path ? [{ x: v.mesh.position.x, z: v.mesh.position.z }, ...path] : null;
+      v.roadRoute = points && routeIsValid(points, blockers) ? points : null;
+      v.roadRouteIndex = 1;
+      v.routeTimer = 0.9;
+    }
+    if (!v.roadRoute?.length) return false;
+    while (v.roadRouteIndex < v.roadRoute.length - 1 && Math.hypot(v.roadRoute[v.roadRouteIndex].x - v.mesh.position.x, v.roadRoute[v.roadRouteIndex].z - v.mesh.position.z) < 4) v.roadRouteIndex++;
+    const waypoint = v.roadRoute[v.roadRouteIndex];
+    const dx = waypoint.x - v.mesh.position.x, dz = waypoint.z - v.mesh.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1.2) return true;
+    const step = Math.min(dist, speed * dt);
+    let from = { x: v.mesh.position.x, z: v.mesh.position.z };
+    v.mesh.rotation.y = Math.atan2(dx, dz);
+    v.mesh.position.x += dx / dist * step;
+    v.mesh.position.z += dz / dist * step;
+    return !moveWithCollision(v.mesh.position, from, radius, true);
+  };
+
   const nightScale = (state.timeOfDay >= 23 || state.timeOfDay <= 5.5) ? 0.65 : 1.0;
   vehicles.forEach((v) => {
     if (v === state.vehicle || !v.isAI) return;
@@ -1004,13 +1070,8 @@ function animate(now) {
       if (v.aiState === 'approach') {
         v.patrolTimer -= dt;
         const dist = Math.hypot(activePos.x - v.mesh.position.x, activePos.z - v.mesh.position.z);
-        const ang = steerAroundRoundabout(v.mesh.position, activePos.x, activePos.z);
-        v.mesh.rotation.y = ang;
         if (dist > 9.5 && v.patrolTimer > 0) {
-          const pSpd = 17.5;
-          v.mesh.position.x += Math.sin(ang) * pSpd * dt;
-          v.mesh.position.z += Math.cos(ang) * pSpd * dt;
-          resolveCollisions(v.mesh.position, 2.1);
+          drivePoliceRoadRoute(v, activePos, 17.5, 2.1);
         } else {
           // Incident resolved safely — NO ramming loop! Return cleanly to patrol route!
           police.resolveIncident();
@@ -1022,12 +1083,8 @@ function animate(now) {
       if (v.aiState === 'return_patrol') {
         const hx = v.homeX || -40, hz = v.homeZ || -120;
         const distH = Math.hypot(hx - v.mesh.position.x, hz - v.mesh.position.z);
-        const ang = steerAroundRoundabout(v.mesh.position, hx, hz);
-        v.mesh.rotation.y = ang;
         if (distH > 4.0) {
-          v.mesh.position.x += Math.sin(ang) * 10.5 * dt;
-          v.mesh.position.z += Math.cos(ang) * 10.5 * dt;
-          resolveCollisions(v.mesh.position, 2.1);
+          drivePoliceRoadRoute(v, { x: hx, z: hz }, 10.5, 2.1);
         } else {
           v.aiState = 'patrol';
         }
@@ -1035,28 +1092,25 @@ function animate(now) {
       }
       if (state.wanted > 0) {
         const dist = Math.hypot(activePos.x - v.mesh.position.x, activePos.z - v.mesh.position.z);
-        const ang = steerAroundRoundabout(v.mesh.position, activePos.x, activePos.z);
-        v.mesh.rotation.y = ang;
         // Maintain safe standoff distance (8.5m) instead of endlessly ramming motorcycles!
         if (dist > 8.5) {
           const pSpd = Math.min(18 + state.wanted * 1.8, 25);
-          v.mesh.position.x += Math.sin(ang) * pSpd * dt;
-          v.mesh.position.z += Math.cos(ang) * pSpd * dt;
-          resolveCollisions(v.mesh.position, 2.1);
+          drivePoliceRoadRoute(v, activePos, pSpd, 2.1);
         }
         return;
       }
     }
     const spd = (v.type === 'bus' || v.type === 'truck' ? 8.2 : 10.5) * nightScale;
-    if (v.axis === 'z') {
-      v.mesh.position.z += v.dir * spd * dt;
-      if (v.mesh.position.z > 145) v.mesh.position.z = -140;
-      if (v.mesh.position.z < -140) v.mesh.position.z = 145;
-    } else {
-      v.mesh.position.x += v.dir * spd * dt;
-      if (v.mesh.position.x > 760) v.mesh.position.x = -760;
-      if (v.mesh.position.x < -760) v.mesh.position.x = 760;
+    // Every ambient vehicle follows the connected road graph, regardless of class.
+    const endpoints = district.roadSegments.flatMap((s) => [{ x: s.ax, z: s.az }, { x: s.bx, z: s.bz }]);
+    const idx = Math.max(0, vehicles.indexOf(v));
+    if (!v.trafficGoal || Math.hypot(v.trafficGoal.x - v.mesh.position.x, v.trafficGoal.z - v.mesh.position.z) < 7) {
+      const leg = v.trafficLeg || 0;
+      v.trafficGoal = endpoints[(idx * 7 + leg * 11) % endpoints.length];
+      v.trafficLeg = leg + 1;
+      v.routeTimer = 0;
     }
+    drivePoliceRoadRoute(v, v.trafficGoal, spd, v.specs?.radius || 2.1);
   });
 
   // Distance-streamed Kerala NPCs (only animate & show NPCs within 95m for smooth crowded-area FPS!)

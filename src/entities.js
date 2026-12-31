@@ -653,7 +653,7 @@ export function spawnWorldEntities(scene) {
   });
 
   const policeUnits = [];
-  [[-40, -120], [120, 40], [280, -35], [-245, 300]].forEach(([px, pz]) => {
+  [[50, 0], [165, 32], [295, -24], [-40, 0]].forEach(([px, pz]) => {
     const pv = createVehicle('police', { isAI: true });
     addSeatedDriver(pv, 0x8f7e5b);
     pv.mesh.position.set(px, 0, pz);
