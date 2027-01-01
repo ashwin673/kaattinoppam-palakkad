@@ -76,14 +76,21 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     const inverseChunkWorld = new THREE.Matrix4().copy(obj.matrixWorld).invert();
     const buckets = new Map();
     const sources = [];
+    const worldPos = new THREE.Vector3();
     obj.traverse((child) => {
       if (!child.isMesh || child.isInstancedMesh || Array.isArray(child.material) || child.material.transparent) return;
       const relative = new THREE.Matrix4().multiplyMatrices(inverseChunkWorld, child.matrixWorld);
       const geometry = child.geometry.clone().applyMatrix4(relative);
+      worldPos.setFromMatrixPosition(child.matrixWorld);
+      // Keep each batch spatially compact so Three.js can still reject it when
+      // the camera looks away. A single batch for a whole town defeated the
+      // original per-building frustum culling and increased visible draw calls.
+      const cellX = Math.floor(worldPos.x / 48);
+      const cellZ = Math.floor(worldPos.z / 48);
       const signature = `index:${geometry.index ? 'yes' : 'no'}|` + Object.entries(geometry.attributes)
         .map(([name, attr]) => `${name}:${attr.itemSize}:${attr.normalized}:${attr.array.constructor.name}`)
         .sort().join('|');
-      const key = [child.material.uuid, signature, child.castShadow, child.receiveShadow, child.renderOrder].join(':');
+      const key = [cellX, cellZ, child.material.uuid, signature, child.castShadow, child.receiveShadow, child.renderOrder].join(':');
       if (!buckets.has(key)) buckets.set(key, { material: child.material, geometries: [], castShadow: false, receiveShadow: false, renderOrder: child.renderOrder });
       const bucket = buckets.get(key);
       bucket.geometries.push(geometry);
