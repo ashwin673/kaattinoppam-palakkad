@@ -190,15 +190,15 @@ export const ColorGradingShader = {
   uniforms: {
     tDiffuse: { value: null },
     uEnabled: { value: 1.0 },
-    uExposure: { value: 1.12 },
-    uSaturation: { value: 1.10 },
-    uContrast: { value: 1.06 },
+    uExposure: { value: 1.08 },
+    uSaturation: { value: 1.04 },
+    uContrast: { value: 1.04 },
     uTemperature: { value: -0.02 },
     uTint: { value: 0.0 },
     uLift: { value: new THREE.Vector3(0.008, 0.010, 0.024) },
     uGain: { value: new THREE.Vector3(1.04, 1.01, 0.98) },
-    uVignette: { value: 0.24 },
-    uChromatic: { value: 0.0007 }
+    uVignette: { value: 0.09 },
+    uChromatic: { value: 0.00018 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;

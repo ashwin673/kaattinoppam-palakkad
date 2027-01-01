@@ -46,7 +46,7 @@ try {
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.info.autoReset = false;
@@ -82,8 +82,14 @@ const sunLight = new THREE.DirectionalLight('#fff8ea', 2.45);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 10;
-sunLight.shadow.camera.far = 360;
-const sBound = 95;
+sunLight.shadow.camera.far = 280;
+sunLight.shadow.radius = 2.2;
+sunLight.shadow.normalBias = 0.018;
+sunLight.shadow.bias = -0.00018;
+// Keep the player-following shadow frustum focused on the playable streets.
+// The old 190m-wide map spread texels too thinly and made contact shadows look
+// harsh and detached from the detailed PBR architecture.
+const sBound = 76;
 sunLight.shadow.camera.left = -sBound;
 sunLight.shadow.camera.right = sBound;
 sunLight.shadow.camera.top = sBound;
@@ -202,6 +208,13 @@ function applyQuality(q) {
     : Math.min(dpr, state.fps < 22 ? 0.82 : state.fps < 30 ? 1.0 : 1.5);
   renderer.setPixelRatio(pr);
   renderer.shadowMap.enabled = q !== 'low';
+  const shadowSize = q === 'ultra' ? 4096 : q === 'high' ? 3072 : q === 'low' ? 1024 : 2048;
+  if (sunLight.shadow.mapSize.width !== shadowSize) {
+    sunLight.shadow.map?.dispose();
+    sunLight.shadow.map = null;
+    sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    sunLight.shadow.camera.updateProjectionMatrix();
+  }
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
   bloomPass.setSize(window.innerWidth, window.innerHeight);
@@ -775,7 +788,7 @@ function animate(now) {
   if (gfx.quality === 'auto' && autoQualityTimer >= 3) {
     autoQualityTimer = 0;
     const pixelRatio = renderer.getPixelRatio();
-    const targetRatio = Math.min(window.devicePixelRatio || 1, state.fps < 22 ? 0.82 : state.fps < 30 ? 1.0 : 1.5);
+    const targetRatio = Math.min(window.devicePixelRatio || 1, state.fps < 22 ? 0.82 : state.fps < 30 ? 1.0 : 1.65);
     const shouldReduce = targetRatio < pixelRatio - 0.08;
     const shouldRecover = state.fps >= 36 && targetRatio > pixelRatio + 0.08;
     if (shouldReduce || shouldRecover) applyQuality('auto');
@@ -1259,6 +1272,9 @@ window.__KAATTINOPPAM_QA__ = {
     graphNodes: roadGraph.nodes.size,
     graphEdges: roadGraph.edges.size,
     bloomStrength: bloomPass.strength,
+    quality: gfx.quality,
+    pixelRatio: renderer.getPixelRatio(),
+    fps: state.fps,
     rainVisible: weather.nearLines.visible,
     hasMalayalamVoice: audio.hasMalayalamVoice,
     drawCalls: renderer.info.render.calls,
