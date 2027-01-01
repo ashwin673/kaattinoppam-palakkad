@@ -182,6 +182,7 @@ const state = {
   crashCooldown: 0,
   gearStep: 0
 };
+let autoQualityTimer = 0;
 
 function applyOutfit(name) {
   state.outfit = name;
@@ -198,7 +199,7 @@ function applyQuality(q) {
     : q === 'high' ? Math.min(dpr, 1.75)
     : q === 'med' ? 1.2
     : q === 'low' ? 0.82
-    : Math.min(dpr, state.fps < 28 ? 1.0 : 1.5);
+    : Math.min(dpr, state.fps < 22 ? 0.82 : state.fps < 30 ? 1.0 : 1.5);
   renderer.setPixelRatio(pr);
   renderer.shadowMap.enabled = q !== 'low';
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -390,6 +391,7 @@ ui.hydrate({
   challans: existingSave?.challans || [],
   hasSave: !!existingSave
 });
+applyQuality(gfx.quality);
 
 function queueDialogue(lines) {
   if (!lines?.length) return;
@@ -765,6 +767,18 @@ function animate(now) {
   if (fpsAcc >= 0.5) {
     state.fps = Math.round(fpsFrames / fpsAcc);
     fpsAcc = 0; fpsFrames = 0;
+  }
+
+  // Auto quality responds to live frame rate, then recovers detail once the
+  // device has held a healthy rate for several seconds.
+  autoQualityTimer += dt;
+  if (gfx.quality === 'auto' && autoQualityTimer >= 3) {
+    autoQualityTimer = 0;
+    const pixelRatio = renderer.getPixelRatio();
+    const targetRatio = Math.min(window.devicePixelRatio || 1, state.fps < 22 ? 0.82 : state.fps < 30 ? 1.0 : 1.5);
+    const shouldReduce = targetRatio < pixelRatio - 0.08;
+    const shouldRecover = state.fps >= 36 && targetRatio > pixelRatio + 0.08;
+    if (shouldReduce || shouldRecover) applyQuality('auto');
   }
 
   skyMat.uniforms.uTime.value = elapsed;
