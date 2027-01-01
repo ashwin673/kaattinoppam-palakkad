@@ -552,7 +552,7 @@ export class PalakkadUI {
     let mocDesc = 'Click any town, side mission, or checkpoint pin to set a GPS route.';
     let mocDist = '★';
     if (activeSide) {
-      const wd = Math.hypot(activeSide.target.x - px, activeSide.target.z - pz);
+      const wd = state.gpsRoadDistance || Math.hypot(activeSide.target.x - px, activeSide.target.z - pz);
       const dir = this.getBearingText(activeSide.target.x - px, activeSide.target.z - pz);
       document.getElementById('mission-chapter').textContent = 'SIDE MISSION • ഉപ ദൗത്യം';
       document.getElementById('mission-title-ml').textContent = activeSide.titleMl;
@@ -563,7 +563,7 @@ export class PalakkadUI {
       mocDesc = `Head ${dir} • ${activeSide.desc}`;
       mocDist = this.formatDist(wd);
     } else if (state.chapter) {
-      const wd = Math.hypot(state.chapter.targetPos.x - px, state.chapter.targetPos.z - pz);
+      const wd = state.gpsRoadDistance || Math.hypot(state.chapter.targetPos.x - px, state.chapter.targetPos.z - pz);
       const dir = this.getBearingText(state.chapter.targetPos.x - px, state.chapter.targetPos.z - pz);
       document.getElementById('mission-chapter').textContent = state.chapter.chapterLabel;
       document.getElementById('mission-title-ml').textContent = state.chapter.titleMl;
@@ -573,7 +573,7 @@ export class PalakkadUI {
       document.getElementById('mission-dist').textContent = this.formatDist(wd);
       mocTag = `${state.chapter.chapterLabel} • WHERE TO GO`;
       mocTitle = `${state.chapter.titleMl} — ${state.chapter.titleEn}`;
-      mocDesc = `Head ${dir} • ${state.chapter.objectiveEn}`;
+      mocDesc = `Follow the highlighted road • ${state.chapter.objectiveEn}`;
       mocDist = this.formatDist(wd);
     } else {
       document.getElementById('mission-chapter').textContent = 'FREE ROAM • ഫ്രീ റോം';
@@ -670,8 +670,13 @@ export class PalakkadUI {
     if (gpsTarget) {
       const [tx, ty] = toM(gpsTarget.x, gpsTarget.z);
       ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.5); ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
-      this.drawRouteChevrons(ctx, w * 0.5, h * 0.5, Math.max(8, Math.min(w - 8, tx)), Math.max(8, Math.min(h - 8, ty)), 28, 3.5);
+      const route = state.gpsRoadRoute || [];
+      ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.5);
+      route.forEach((point) => { const [rx, ry] = toM(point.x, point.z); ctx.lineTo(rx, ry); });
+      ctx.lineTo(tx, ty); ctx.stroke(); ctx.restore();
+      const first = route[0] || gpsTarget;
+      const [fx, fy] = toM(first.x, first.z);
+      this.drawRouteChevrons(ctx, w * 0.5, h * 0.5, Math.max(8, Math.min(w - 8, fx)), Math.max(8, Math.min(h - 8, fy)), 28, 3.5);
       ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(Math.max(8, Math.min(w - 8, tx)), Math.max(8, Math.min(h - 8, ty)), 4.8, 0, Math.PI * 2); ctx.fill();
     }
     ctx.save(); ctx.translate(w * 0.5, h * 0.5); ctx.rotate(-state.heading + Math.PI);
@@ -826,8 +831,13 @@ export class PalakkadUI {
     if (state.gpsTarget) {
       const [tx, ty] = toF(state.gpsTarget.x, state.gpsTarget.z);
       ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
-      this.drawRouteChevrons(ctx, px, py, tx, ty, 38, 5);
+      const route = state.gpsRoadRoute || [];
+      ctx.beginPath(); ctx.moveTo(px, py);
+      route.forEach((point) => { const [rx, ry] = toF(point.x, point.z); ctx.lineTo(rx, ry); });
+      ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
+      const first = route[0] || state.gpsTarget;
+      const [fx, fy] = toF(first.x, first.z);
+      this.drawRouteChevrons(ctx, px, py, fx, fy, 38, 5);
       // Outer target halo
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(tx, ty, 13, 0, Math.PI * 2); ctx.stroke();

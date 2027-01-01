@@ -124,6 +124,10 @@ const collisionWorld = {
   bounds: WORLD_BOUNDS
 };
 const roadGraph = new RoadGraph(collisionWorld);
+let gpsRoadRoute = [];
+let gpsRouteTarget = null;
+let gpsRouteRefreshAt = 0;
+let gpsRoadDistance = 0;
 const { vehicles, policeUnits, npcs } = spawnWorldEntities(scene);
 const vfx = new CrashVFX(scene);
 const weather = new WeatherSystem(scene);
@@ -1225,6 +1229,25 @@ function animate(now) {
   }
 
   const gpsTarget = state.activeSideMission?.target || ui.customPin || ch?.targetPos || null;
+  // Keep the GPS preview tied to drivable streets. A straight line across the
+  // district becomes misleading once Act III leaves Sultanpet.
+  if (!gpsTarget) {
+    gpsRoadRoute = [];
+    gpsRouteTarget = null;
+    gpsRoadDistance = 0;
+  } else {
+    const targetChanged = !gpsRouteTarget || gpsRouteTarget.x !== gpsTarget.x || gpsRouteTarget.z !== gpsTarget.z;
+    if (targetChanged || elapsed >= gpsRouteRefreshAt) {
+      gpsRouteTarget = { x: gpsTarget.x, z: gpsTarget.z };
+      gpsRouteRefreshAt = elapsed + 0.65;
+      gpsRoadRoute = roadGraph.findRoute(activePos, gpsRouteTarget) || [];
+      gpsRoadDistance = gpsRoadRoute.length
+        ? Math.hypot(gpsRoadRoute[0].x - activePos.x, gpsRoadRoute[0].z - activePos.z)
+          + gpsRoadRoute.slice(1).reduce((sum, point, idx) => sum + Math.hypot(point.x - gpsRoadRoute[idx].x, point.z - gpsRoadRoute[idx].z), 0)
+          + Math.hypot(gpsRouteTarget.x - gpsRoadRoute.at(-1).x, gpsRouteTarget.z - gpsRoadRoute.at(-1).z)
+        : Math.hypot(gpsRouteTarget.x - activePos.x, gpsRouteTarget.z - activePos.z);
+    }
+  }
   updateScreenWaypoint(gpsTarget);
   audio.updateContinuous(dt, state.vehicle ? state.vehicle.speed : 0, state.vehicle ? state.vehicle.type : null, state.wanted);
 
@@ -1251,6 +1274,8 @@ function animate(now) {
     chapter: ch || null,
     sideMission: state.activeSideMission,
     gpsTarget,
+    gpsRoadRoute,
+    gpsRoadDistance,
     prompt,
     policeUnits,
     bonusCollected: district.bonusCollected,
