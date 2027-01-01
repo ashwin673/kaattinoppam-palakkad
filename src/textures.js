@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import keralaPlasterAlbedoUrl from './assets/kerala-plaster-albedo.jpg';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -526,11 +527,20 @@ export function createMalayalamSignTexture(mlText, enText = '', opts = {}) {
 }
 
 export function createPBRLibrary() {
+  const plaster = createKeralaPlasterPBR(256);
+  const plasterAlbedo = new THREE.TextureLoader().load(keralaPlasterAlbedoUrl);
+  plasterAlbedo.colorSpace = THREE.SRGBColorSpace;
+  plasterAlbedo.wrapS = THREE.RepeatWrapping;
+  plasterAlbedo.wrapT = THREE.RepeatWrapping;
+  plasterAlbedo.repeat.set(2, 1);
+  plasterAlbedo.anisotropy = 8;
+  plaster.map = plasterAlbedo;
+
   return {
     laterite: createLateritePBR(256),
     asphalt: createAsphaltPBR(512),
     terracotta: createTerracottaPBR(256),
-    plaster: createKeralaPlasterPBR(256),
+    plaster,
     terrain: createTerrainPBR(256),
     granite: createSidewalkPBR(256),
     facade: createShopFacadePBR(256),
