@@ -19,13 +19,34 @@ export class PalakkadAudio {
     this.rainTarget = 0;
     this.voices = [];
     this.hasMalayalamVoice = false;
+    this.voiceLoadPromise = null;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const loadVoices = () => {
         this.voices = window.speechSynthesis.getVoices() || [];
         this.hasMalayalamVoice = this.voices.some((v) => /^ml([-_]|$)/i.test(v.lang));
       };
       loadVoices();
-      window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+      this.voiceLoadPromise = new Promise((resolve) => {
+        if (this.voices.length) { resolve(this.voices); return; }
+        const synth = window.speechSynthesis;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          loadVoices();
+          resolve(this.voices);
+        };
+        synth.addEventListener?.('voiceschanged', finish, { once: true });
+        // Some browser engines populate voices only after the first query and
+        // do not reliably emit voiceschanged. Poll briefly before falling back.
+        const started = Date.now();
+        const poll = () => {
+          loadVoices();
+          if (this.voices.length || Date.now() - started >= 1800) finish();
+          else setTimeout(poll, 100);
+        };
+        setTimeout(poll, 0);
+      });
     }
   }
 
@@ -106,7 +127,7 @@ export class PalakkadAudio {
     }
   }
 
-  speakDialogue({ ml = '', en = '', speaker = '' }) {
+  async speakDialogue({ ml = '', en = '', speaker = '' }) {
     if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
     const key = speaker.toLowerCase();
     const profile = key.includes('meera') ? { pitch: 1.18, rate: 0.98 }
@@ -120,6 +141,14 @@ export class PalakkadAudio {
     if (!this.voices.length) {
       this.voices = window.speechSynthesis.getVoices() || [];
       this.hasMalayalamVoice = this.voices.some((v) => /^ml([-_]|$)/i.test(v.lang));
+    }
+
+    // Chrome/Edge often return an empty voice list during initial page load.
+    // Await their first voice event so the opening cutscene gets a fair chance
+    // to use an actual Malayalam voice instead of prematurely speaking English.
+    if (ml && !this.hasMalayalamVoice && this.voiceLoadPromise) {
+      await this.voiceLoadPromise;
+      if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
     }
 
     const mlVoice = this.voices.find((v) => /^ml([-_]|$)/i.test(v.lang));
