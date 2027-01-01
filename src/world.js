@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   createMalayalamSignTexture,
   createShopfrontTexture,
@@ -162,7 +163,7 @@ export function buildPalakkadWorld(scene, pbr) {
     map: shopTexA,
     emissive: new THREE.Color('#ffcb76'),
     emissiveMap: shopTexA,
-    emissiveIntensity: 0.9,
+    emissiveIntensity: 0.45,
     roughness: 0.15,
     metalness: 0.3
   });
@@ -170,7 +171,7 @@ export function buildPalakkadWorld(scene, pbr) {
     map: shopTexB,
     emissive: new THREE.Color('#ffd48c'),
     emissiveMap: shopTexB,
-    emissiveIntensity: 0.85,
+    emissiveIntensity: 0.42,
     roughness: 0.15,
     metalness: 0.3
   });
@@ -324,14 +325,14 @@ export function buildPalakkadWorld(scene, pbr) {
     if (roofColor !== 0xffffff) rMat.color.setHex(roofColor);
 
     // Main masonry box
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), bMat);
+    const body = new THREE.Mesh(new RoundedBoxGeometry(w, wallH, d, 2, 0.08), bMat);
     body.position.y = wallH * 0.5;
     body.castShadow = true;
     body.receiveShadow = true;
     g.add(body);
 
     // Base granite plinth trim
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.35, d + 0.14), matSidewalk);
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(w + 0.14, 0.35, d + 0.14, 2, 0.045), matSidewalk);
     plinth.position.y = 0.175;
     g.add(plinth);
 
@@ -437,7 +438,7 @@ export function buildPalakkadWorld(scene, pbr) {
           map: sTex,
           emissive: new THREE.Color(sg.opts?.emissiveColor || '#ffffff'),
           emissiveMap: sTex,
-          emissiveIntensity: sg.opts?.emissiveIntensity ?? 0.98,
+          emissiveIntensity: sg.opts?.emissiveIntensity ?? 0.4,
           roughness: 0.22
         });
         const sMesh = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.95, 0.16), sMat);
