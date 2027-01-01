@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { STORY_CHAPTERS } from '../src/story.js';
 import { INTRO_SHOTS } from '../src/cutscene.js';
+import { chooseAutoQualityTier } from '../src/graphics_quality.js';
 import { getDefaultSave, loadGameSave, writeGameSave, clearGameSave } from '../src/save.js';
 
 const saveStore = new Map();
@@ -53,6 +54,15 @@ await run('Malayalam cutscene WAV duration matches the five-shot timeline', asyn
   assert.equal(sampleRate, 48000);
   assert.equal(spokenShots.length, 4);
   assert.ok(Math.abs(duration - timeline) < 0.03, `voice ${duration}s != cutscene ${timeline}s`);
+});
+
+await run('Auto graphics sheds GPU passes under load and recovers with hysteresis', () => {
+  assert.equal(chooseAutoQualityTier(19, 'high'), 'low');
+  assert.equal(chooseAutoQualityTier(24, 'low'), 'low');
+  assert.equal(chooseAutoQualityTier(28, 'low'), 'med');
+  assert.equal(chooseAutoQualityTier(34, 'med'), 'med');
+  assert.equal(chooseAutoQualityTier(40, 'med'), 'high');
+  assert.equal(chooseAutoQualityTier(29, 'high'), 'med');
 });
 
 console.log(checks.join('\n'));

@@ -20,6 +20,7 @@ import { PalakkadAudio } from './audio.js';
 import { PalakkadUI } from './ui.js';
 import { IntroCutscene } from './cutscene.js';
 import { getNpcDialogue } from './npcs.js';
+import { chooseAutoQualityTier } from './graphics_quality.js';
 import {
   RoadGraph,
   resolvePointCollisions,
@@ -191,6 +192,7 @@ const state = {
   gearStep: 0
 };
 let autoQualityTimer = 0;
+let appliedAutoTier = 'high';
 
 function applyOutfit(name) {
   state.outfit = name;
@@ -203,14 +205,20 @@ function applyOutfit(name) {
 function applyQuality(q) {
   gfx.quality = q;
   const dpr = window.devicePixelRatio || 1;
-  const pr = q === 'ultra' ? Math.min(dpr, 2.0)
-    : q === 'high' ? Math.min(dpr, 1.75)
-    : q === 'med' ? 1.2
-    : q === 'low' ? 0.82
-    : Math.min(dpr, state.fps < 22 ? 0.82 : state.fps < 30 ? 1.0 : 1.5);
+  // Auto quality adapts the expensive GPU passes as well as render resolution.
+  // Previously it only lowered pixel ratio, leaving a 2K shadow map and bloom
+  // active on devices already below 22 FPS.
+  const tier = q === 'auto'
+    ? (state.fps < 22 ? 'low' : state.fps < 34 ? 'med' : 'high')
+    : q;
+  if (q === 'auto') appliedAutoTier = tier;
+  const pr = tier === 'ultra' ? Math.min(dpr, 2.0)
+    : tier === 'high' ? Math.min(dpr, q === 'high' ? 1.75 : 1.5)
+    : tier === 'med' ? Math.min(dpr, 1.2)
+    : 0.82;
   renderer.setPixelRatio(pr);
-  renderer.shadowMap.enabled = q !== 'low';
-  const shadowSize = q === 'ultra' ? 4096 : q === 'high' ? 3072 : q === 'low' ? 1024 : 2048;
+  renderer.shadowMap.enabled = tier !== 'low';
+  const shadowSize = tier === 'ultra' ? 4096 : tier === 'high' ? (q === 'high' ? 3072 : 2048) : tier === 'med' ? 1536 : 1024;
   if (sunLight.shadow.mapSize.width !== shadowSize) {
     sunLight.shadow.map?.dispose();
     sunLight.shadow.map = null;
@@ -220,8 +228,8 @@ function applyQuality(q) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
   bloomPass.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.enabled = gfx.bloom && q !== 'low';
-  world.setPointLightsEnabled(q === 'ultra' || q === 'high' || (q === 'auto' && state.fps >= 28));
+  bloomPass.enabled = gfx.bloom && tier !== 'low';
+  world.setPointLightsEnabled(tier === 'ultra' || tier === 'high');
 }
 
 function ensureOutsideColliders(pos, radius = 0.9, isVehicle = false) {
@@ -790,10 +798,12 @@ function animate(now) {
   if (gfx.quality === 'auto' && autoQualityTimer >= 3) {
     autoQualityTimer = 0;
     const pixelRatio = renderer.getPixelRatio();
-    const targetRatio = Math.min(window.devicePixelRatio || 1, state.fps < 22 ? 0.82 : state.fps < 30 ? 1.0 : 1.65);
+    const nextTier = chooseAutoQualityTier(state.fps, appliedAutoTier);
+    const targetRatio = Math.min(window.devicePixelRatio || 1,
+      nextTier === 'low' ? 0.82 : nextTier === 'med' ? 1.2 : 1.5);
     const shouldReduce = targetRatio < pixelRatio - 0.08;
-    const shouldRecover = state.fps >= 36 && targetRatio > pixelRatio + 0.08;
-    if (shouldReduce || shouldRecover) applyQuality('auto');
+    const shouldRecover = state.fps >= 40 && targetRatio > pixelRatio + 0.08;
+    if (nextTier !== appliedAutoTier || shouldReduce || shouldRecover) applyQuality('auto');
   }
 
   skyMat.uniforms.uTime.value = elapsed;
