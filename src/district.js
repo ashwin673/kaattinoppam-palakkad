@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createMalayalamSignTexture } from './textures.js';
 import { createReflectiveWaterMaterial } from './shaders.js';
 import { BONUS_CHECKPOINTS } from './story.js';
@@ -55,6 +56,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   const checkpointMeshes = [];
   const bonusCollected = new Set();
   const chunks = [];
+  let mergedStaticMeshCount = 0;
   const colliders = [];
   const vehicleOnlyColliders = [];
   const circleColliders = [
@@ -66,7 +68,52 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   const addVehicleOnlyBox = (x, z, w, d, label = 'district_restricted_zone') => vehicleOnlyColliders.push({ x, z, hw: w * 0.5, hd: d * 0.5, label });
 
   const registerChunk = (obj, cx, cz, viewDist = 520) => {
+    // These regional set pieces never animate at the mesh level. Combine their
+    // geometry per material while retaining the chunk as a visibility unit.
+    // The collision model remains independent, and animated water keeps its
+    // original shared material uniforms after the geometry merge.
+    obj.updateMatrixWorld(true);
+    const inverseChunkWorld = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+    const buckets = new Map();
+    const sources = [];
+    obj.traverse((child) => {
+      if (!child.isMesh || child.isInstancedMesh || Array.isArray(child.material) || child.material.transparent) return;
+      const relative = new THREE.Matrix4().multiplyMatrices(inverseChunkWorld, child.matrixWorld);
+      const geometry = child.geometry.clone().applyMatrix4(relative);
+      const signature = `index:${geometry.index ? 'yes' : 'no'}|` + Object.entries(geometry.attributes)
+        .map(([name, attr]) => `${name}:${attr.itemSize}:${attr.normalized}:${attr.array.constructor.name}`)
+        .sort().join('|');
+      const key = [child.material.uuid, signature, child.castShadow, child.receiveShadow, child.renderOrder].join(':');
+      if (!buckets.has(key)) buckets.set(key, { material: child.material, geometries: [], castShadow: false, receiveShadow: false, renderOrder: child.renderOrder });
+      const bucket = buckets.get(key);
+      bucket.geometries.push(geometry);
+      bucket.castShadow ||= child.castShadow;
+      bucket.receiveShadow ||= child.receiveShadow;
+      sources.push(child);
+    });
+
+    for (const source of sources) source.parent?.remove(source);
+    let mergedCount = 0;
+    for (const bucket of buckets.values()) {
+      if (!bucket.geometries.length) continue;
+      const geometry = bucket.geometries.length === 1 ? bucket.geometries[0] : mergeGeometries(bucket.geometries, false);
+      if (!geometry) {
+        bucket.geometries.forEach((part) => obj.add(new THREE.Mesh(part, bucket.material)));
+        continue;
+      }
+      geometry.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geometry, bucket.material);
+      mesh.castShadow = bucket.castShadow;
+      mesh.receiveShadow = bucket.receiveShadow;
+      mesh.renderOrder = bucket.renderOrder;
+      mesh.userData.mergedStaticGeometry = true;
+      obj.add(mesh);
+      mergedCount += bucket.geometries.length - 1;
+    }
+    obj.updateMatrixWorld(true);
     chunks.push({ obj, cx, cz, viewDist });
+    mergedStaticMeshCount += mergedCount;
+    return mergedCount;
   };
 
   // Reuse shared PBR materials to minimize draw calls & shader compiles!
@@ -664,6 +711,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     circleColliders,
     vehicleOnlyColliders,
     roadMats,
+    mergedStaticMeshCount,
     update,
     waterMats
   };

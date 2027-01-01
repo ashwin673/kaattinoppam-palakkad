@@ -1283,6 +1283,7 @@ window.__KAATTINOPPAM_QA__ = {
     circleColliders: collisionWorld.circles.length,
     graphNodes: roadGraph.nodes.size,
     graphEdges: roadGraph.edges.size,
+    mergedStaticMeshes: district.mergedStaticMeshCount,
     bloomStrength: bloomPass.strength,
     quality: gfx.quality,
     pixelRatio: renderer.getPixelRatio(),
