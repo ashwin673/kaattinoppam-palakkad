@@ -398,6 +398,21 @@ export class RoadGraph {
   }
 }
 
+// Players on foot can use the direct pedestrian route. Vehicles must follow
+// the one-way, collision-validated road graph and get its real route distance.
+export function getGpsPreview(startPos, goalPos, roadGraph, isVehicle = false) {
+  if (!goalPos) return { route: [], distance: 0 };
+  if (!isVehicle) {
+    return { route: [], distance: Math.hypot(goalPos.x - startPos.x, goalPos.z - startPos.z) };
+  }
+  const route = roadGraph.findRoute(startPos, goalPos) || [];
+  if (!route.length) return { route: [], distance: Math.hypot(goalPos.x - startPos.x, goalPos.z - startPos.z) };
+  const distance = Math.hypot(route[0].x - startPos.x, route[0].z - startPos.z)
+    + route.slice(1).reduce((sum, point, idx) => sum + Math.hypot(point.x - route[idx].x, point.z - route[idx].z), 0)
+    + Math.hypot(goalPos.x - route.at(-1).x, goalPos.z - route.at(-1).z);
+  return { route, distance };
+}
+
 // Check if any pedestrian lies in front of a moving vehicle within stopping cone
 export function findPedestrianAhead(vehPos, heading, npcs, maxDist = 11.5, halfWidth = 2.6) {
   const fx = Math.sin(heading), fz = Math.cos(heading);

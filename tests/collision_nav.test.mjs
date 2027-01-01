@@ -8,7 +8,8 @@ import {
   resolvePointCollisions,
   moveWithCollisions,
   segmentIntersectsVehicleObstacle,
-  findPedestrianAhead
+  findPedestrianAhead,
+  getGpsPreview
 } from '../src/navigation.js';
 
 // Construct matching collision world from production geometry specs
@@ -196,6 +197,18 @@ run('Story progression: every consecutive chapter objective is road-reachable', 
     const endpoint = route.at(-1);
     assert.ok(Math.hypot(endpoint.x - to.x, endpoint.z - to.z) < 12, `chapter ${i + 1} target is not within completion radius of route endpoint`);
   }
+});
+
+run('GPS uses direct pedestrian guidance and one-way road guidance for a car', () => {
+  const spawn = { x: 45.6, z: 18 };
+  const target = STORY_CHAPTERS[0].targetPos;
+  const foot = getGpsPreview(spawn, target, graph, false);
+  assert.deepEqual(foot.route, []);
+  assert.equal(foot.distance, Math.hypot(target.x - spawn.x, target.z - spawn.z));
+  const car = getGpsPreview(spawn, target, graph, true);
+  assert.ok(car.route.length > 1, 'vehicle GPS must use the directed road graph');
+  assert.equal(graph.validateRoute(car.route, 0.55).valid, true);
+  assert.ok(car.distance > foot.distance, 'the one-way roundabout can require a legal vehicle detour');
 });
 
 console.log(results.join('\n'));
