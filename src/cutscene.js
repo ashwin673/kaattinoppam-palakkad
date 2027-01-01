@@ -3,7 +3,7 @@
 // -> Street-level living town dolly -> Protagonist Arjun introduction -> Meera & Rajan
 // revealing the missing Kalpathy Brass Lamp & QR Ledger -> Seamless transition to gameplay!
 
-const INTRO_SHOTS = [
+export const INTRO_SHOTS = [
   {
     duration: 2.8,
     fadeBlack: 1.0,
