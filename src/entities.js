@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createMalayalamSignTexture } from './textures.js';
 import { ROAD_COORDS } from './world.js';
 import { ROLE_ORDER } from './npcs.js';
@@ -19,6 +20,11 @@ function createContactShadowTexture() {
 }
 
 const SHADOW_TEX = createContactShadowTexture();
+
+function vehicleBodyBox(width, height, depth, radius = 0.1) {
+  const maxRadius = Math.min(width, height, depth) * 0.28;
+  return new RoundedBoxGeometry(width, height, depth, 3, Math.min(radius, maxRadius));
+}
 
 function addContactShadow(parent, w, d, y = 0.03) {
   const m = new THREE.Mesh(
@@ -390,10 +396,10 @@ export function createVehicle(type, opts = {}) {
     addContactShadow(g, 2.5, 3.6, 0.04);
     const blackMat = new THREE.MeshPhysicalMaterial({ color: 0x191c20, metalness: 0.38, roughness: 0.22, clearcoat: 1.0 });
     const yellowMat = new THREE.MeshPhysicalMaterial({ color: 0xf4b400, metalness: 0.18, roughness: 0.26, clearcoat: 0.9 });
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.68, 2.7), blackMat);
+    const chassis = new THREE.Mesh(vehicleBodyBox(1.56, 0.68, 2.7, 0.14), blackMat);
     chassis.position.y = 0.72;
     chassis.castShadow = true;
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.88, 1.92), yellowMat);
+    const upper = new THREE.Mesh(vehicleBodyBox(1.52, 0.88, 1.92, 0.16), yellowMat);
     upper.position.set(0, 1.48, -0.32);
     upper.castShadow = true;
     // Rounded iconic Kerala auto canopy roof
@@ -425,9 +431,9 @@ export function createVehicle(type, opts = {}) {
     const redMat = new THREE.MeshPhysicalMaterial({ color: 0xb91c1c, metalness: 0.28, roughness: 0.24, clearcoat: 1.0 });
     const creamMat = new THREE.MeshPhysicalMaterial({ color: 0xfef3c7, metalness: 0.16, roughness: 0.28, clearcoat: 0.9 });
     const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.35, 8.6), redMat);
+    const lower = new THREE.Mesh(vehicleBodyBox(2.65, 1.35, 8.6, 0.16), redMat);
     lower.position.y = 1.25; lower.castShadow = true;
-    const mid = new THREE.Mesh(new THREE.BoxGeometry(2.62, 1.25, 8.55), creamMat);
+    const mid = new THREE.Mesh(vehicleBodyBox(2.62, 1.25, 8.55, 0.14), creamMat);
     mid.position.y = 2.5; mid.castShadow = true;
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 8.5), redMat);
     top.position.y = 3.35;
@@ -475,11 +481,11 @@ export function createVehicle(type, opts = {}) {
     addContactShadow(g, 3.0, 5.2, 0.04);
     const whiteMat = new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, metalness: 0.22, roughness: 0.22, clearcoat: 1.0 });
     const blueMat = new THREE.MeshPhysicalMaterial({ color: 0x1e3a8a, metalness: 0.35, roughness: 0.22, clearcoat: 1.0 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.92, 4.3), whiteMat);
+    const body = new THREE.Mesh(vehicleBodyBox(2.02, 0.92, 4.3, 0.16), whiteMat);
     body.position.y = 0.9; body.castShadow = true;
     const band = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.28, 4.32), blueMat);
     band.position.y = 0.88;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.82, 2.35), whiteMat);
+    const cabin = new THREE.Mesh(vehicleBodyBox(1.88, 0.82, 2.35, 0.15), whiteMat);
     cabin.position.set(0, 1.72, -0.18); cabin.castShadow = true;
     const wind = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.62, 0.1), glassMat);
     wind.position.set(0, 1.7, 1.0);
@@ -503,9 +509,9 @@ export function createVehicle(type, opts = {}) {
     addContactShadow(g, 3.8, 9.6, 0.04);
     const cabMat = new THREE.MeshPhysicalMaterial({ color: 0xea580c, metalness: 0.25, roughness: 0.28, clearcoat: 0.9 });
     const cargoMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 });
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.35, 2.45), cabMat);
+    const cab = new THREE.Mesh(vehicleBodyBox(2.55, 2.35, 2.45, 0.18), cabMat);
     cab.position.set(0, 1.8, 2.9); cab.castShadow = true;
-    const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.62, 2.4, 5.9), cargoMat);
+    const cargo = new THREE.Mesh(vehicleBodyBox(2.62, 2.4, 5.9, 0.12), cargoMat);
     cargo.position.set(0, 2.05, -1.4); cargo.castShadow = true;
     const frame = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.55, 8.2), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
     frame.position.y = 0.8;
@@ -540,9 +546,9 @@ export function createVehicle(type, opts = {}) {
     const paint = new THREE.MeshPhysicalMaterial({
       color: opts.color || 0xf4eee2, metalness: 0.34, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.75
     });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.74, 4.3), paint);
+    const body = new THREE.Mesh(vehicleBodyBox(1.94, 0.74, 4.3, 0.15), paint);
     body.position.y = 0.76; body.castShadow = true;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.68, 2.2), paint);
+    const cabin = new THREE.Mesh(vehicleBodyBox(1.66, 0.68, 2.2, 0.15), paint);
     cabin.position.set(0, 1.42, -0.15); cabin.castShadow = true;
     const roofCap = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.15, 12, 1, false, 0, Math.PI), paint);
     roofCap.rotation.z = Math.PI / 2; roofCap.rotation.y = Math.PI / 2;

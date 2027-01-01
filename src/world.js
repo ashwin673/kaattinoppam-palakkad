@@ -9,6 +9,49 @@ import { ROAD_COORDS, ROAD_WIDTH, FORT_BOUNDS } from './road_data.js';
 
 export { ROAD_COORDS, ROAD_WIDTH, FORT_BOUNDS };
 
+function createPinnatePalmFrondGeometry(length = 4.8, spread = 1.08, droop = 1.0) {
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  const pushVertex = (x, y, z, shade) => {
+    positions.push(x, y, z);
+    colors.push(0.66 * shade, 0.84 * shade, 0.58 * shade);
+    return positions.length / 3 - 1;
+  };
+  const centerY = (t) => 0.28 * Math.sin(t * Math.PI * 0.88) - droop * t * t * 1.28;
+  // Central rib: a narrow raised strip follows the natural arch and droop.
+  for (let i = 0; i < 18; i++) {
+    const t0 = i / 18, t1 = (i + 1) / 18;
+    const z0 = t0 * length, z1 = t1 * length;
+    const y0 = centerY(t0), y1 = centerY(t1);
+    const a = pushVertex(-0.045, y0, z0, 0.78);
+    const b = pushVertex(0.045, y0, z0, 0.92);
+    const c = pushVertex(-0.035, y1, z1, 0.78);
+    const d = pushVertex(0.035, y1, z1, 0.92);
+    indices.push(a, c, b, b, c, d);
+  }
+  // Paired tapered pinnae create the recognizable feathered coconut crown.
+  for (let i = 2; i < 18; i++) {
+    const t = i / 19;
+    const z = t * length;
+    const y = centerY(t);
+    const taper = Math.sin(Math.PI * t) ** 0.68;
+    const sideLength = spread * taper;
+    for (const side of [-1, 1]) {
+      const base = pushVertex(side * 0.025, y, z, 0.82);
+      const shoulder = pushVertex(side * sideLength * 0.56, y - 0.13 * taper, z + 0.12 * length / 4.8, 1.0);
+      const tip = pushVertex(side * sideLength, y - (0.32 + 0.32 * t) * taper, z + 0.2 * length / 4.8, 0.72);
+      indices.push(base, shoulder, tip);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -458,9 +501,10 @@ export function buildPalakkadWorld(scene, pbr) {
 
   // Helper: Realistic Curved Coconut Palm (arched pinnate blades + slender curved trunk!)
   const palmFrondMat = new THREE.MeshStandardMaterial({
-    color: 0x264d1f,
-    roughness: 0.72,
-    metalness: 0.04,
+    color: 0xf4fff0,
+    vertexColors: true,
+    roughness: 0.88,
+    metalness: 0.0,
     side: THREE.DoubleSide
   });
   const buildDetailedPalm = (x, z, scale = 1.0, leanDir = 0) => {
@@ -495,20 +539,10 @@ export function buildPalakkadWorld(scene, pbr) {
       const fg = new THREE.Group();
       fg.rotation.y = yaw;
       const droop = f % 2 === 0 ? 0.35 : 0.65;
-      // Inner rising half
-      const p1 = new THREE.Mesh(new THREE.PlaneGeometry(0.92 * scale, 2.2 * scale), palmFrondMat);
-      p1.rotation.x = -Math.PI * 0.38;
-      p1.position.set(0, 0.35 * scale, 1.0 * scale);
-      // Mid arching blade
-      const p2 = new THREE.Mesh(new THREE.PlaneGeometry(1.12 * scale, 2.4 * scale), palmFrondMat);
-      p2.rotation.x = -Math.PI * 0.18 + droop * 0.3;
-      p2.position.set(0, (0.55 - droop * 0.4) * scale, 2.9 * scale);
-      // Tapering drooping tip
-      const p3 = new THREE.Mesh(new THREE.ConeGeometry(0.54 * scale, 2.0 * scale, 3), palmFrondMat);
-      p3.scale.set(1, 1, 0.12);
-      p3.rotation.x = Math.PI * 0.72 + droop * 0.3;
-      p3.position.set(0, (-0.25 - droop * 0.85) * scale, 4.65 * scale);
-      fg.add(p1, p2, p3);
+      const blade = new THREE.Mesh(createPinnatePalmFrondGeometry(4.8 * scale, 1.08 * scale, 0.72 + droop), palmFrondMat);
+      blade.castShadow = true;
+      blade.receiveShadow = true;
+      fg.add(blade);
       crown.add(fg);
     }
     g.add(crown);
@@ -957,16 +991,7 @@ export function buildPalakkadWorld(scene, pbr) {
   palmTrunkGeo.translate(0, 5.3, 0);
   const palmTrunks = new THREE.InstancedMesh(palmTrunkGeo, matBark, palmCoords.length);
 
-  const frondBladeGeo = new THREE.PlaneGeometry(0.95, 4.8, 1, 3);
-  frondBladeGeo.rotateX(-Math.PI * 0.35);
-  // Bend vertex positions downward for realistic palm frond droop!
-  const fPos = frondBladeGeo.attributes.position;
-  for (let i = 0; i < fPos.count; i++) {
-    const zLocal = fPos.getZ(i) + 2.0;
-    fPos.setZ(i, zLocal);
-    fPos.setY(i, fPos.getY(i) - zLocal * zLocal * 0.09);
-  }
-  frondBladeGeo.computeVertexNormals();
+  const frondBladeGeo = createPinnatePalmFrondGeometry(4.8, 1.08, 1.25);
   const frondsPerPalm = 8;
   const palmFronds = new THREE.InstancedMesh(frondBladeGeo, palmFrondMat, palmCoords.length * frondsPerPalm);
 
