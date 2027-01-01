@@ -67,7 +67,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   const addDistCircle = (x, z, r, label = 'district_pillar') => circleColliders.push({ x, z, r, label });
   const addVehicleOnlyBox = (x, z, w, d, label = 'district_restricted_zone') => vehicleOnlyColliders.push({ x, z, hw: w * 0.5, hd: d * 0.5, label });
 
-  const registerChunk = (obj, cx, cz, viewDist = 520) => {
+  const registerChunk = (obj, cx, cz, viewDist = 400) => {
     // These regional set pieces never animate at the mesh level. Combine their
     // geometry per material while retaining the chunk as a visibility unit.
     // The collision model remains independent, and animated water keeps its
@@ -444,7 +444,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
       }
     }
     scene.add(cg);
-    registerChunk(cg, cx, cz, 560);
+    registerChunk(cg, cx, cz, 360);
   };
 
   const addPetrolPump = (x, z) => {
@@ -463,7 +463,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     }));
     sign.position.set(0, 6.8, 5.5);
     g.add(canopy, trim, sign);
-    scene.add(g); registerChunk(g, x, z, 480);
+    scene.add(g); registerChunk(g, x, z, 320);
   };
 
   const addPoliceStation = (x, z) => {
@@ -477,7 +477,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     }));
     sign.position.set(0, 6.1, 5.6);
     g.add(body, stripe, sign);
-    scene.add(g); registerChunk(g, x, z, 480);
+    scene.add(g); registerChunk(g, x, z, 320);
     addDistBox(x, z, 16, 11, 'police_station');
   };
 
@@ -494,7 +494,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     }));
     sign.position.set(0, 14.8, 8.2);
     g.add(frame, glass, lot, sign);
-    scene.add(g); registerChunk(g, x, z, 520);
+    scene.add(g); registerChunk(g, x, z, 360);
     addDistBox(x, z, 28, 16, 'shopping_complex');
   };
 
@@ -509,7 +509,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
       addDistBox(x + ox, z - 18, 34, 22, `kanjikode_warehouse_${idx}`);
     });
     g.add(makeArch(0, 0, Math.PI / 2, 'കഞ്ചിക്കോട് വ്യവസായ മേഖല', 'KANJIKODE INDUSTRIAL AREA', '#334155'));
-    scene.add(g); registerChunk(g, x, z, 600);
+    scene.add(g); registerChunk(g, x, z, 420);
   };
 
   const addConstructionZone = (x, z) => {
@@ -525,7 +525,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     const beam = new THREE.Mesh(new THREE.BoxGeometry(26, 1.8, 4.2), matWall);
     beam.position.set(0, 12.2, -4);
     g.add(pillar, beam);
-    scene.add(g); registerChunk(g, x, z, 460);
+    scene.add(g); registerChunk(g, x, z, 320);
     addDistBox(x, z - 4, 3.4, 3.4, 'flyover_pillar');
   };
 
@@ -542,7 +542,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     }));
     board.position.set(0, 5.2, 7.1);
     g.add(body, crossH, crossV, board);
-    scene.add(g); registerChunk(g, x, z, 480);
+    scene.add(g); registerChunk(g, x, z, 320);
     addDistBox(x, z, 22, 14, 'district_hospital');
   };
 
@@ -630,7 +630,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     garden.add(bench, flower);
   });
   scene.add(garden);
-  registerChunk(garden, 350, -562, 620);
+  registerChunk(garden, 350, -562, 460);
 
   // Solid dam wall + reservoir vehicle restriction
   addDistBox(350, -590, 520, 14, 'malampuzha_dam_wall');
