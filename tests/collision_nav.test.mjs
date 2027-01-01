@@ -2,6 +2,7 @@
 // Tests production src/road_data.js and src/navigation.js across route/collider intersections and all 10 required scenarios.
 import assert from 'node:assert/strict';
 import { ROAD_COORDS, ROAD_WIDTH, ROUNDABOUT, FORT_BOUNDS, HIGHWAY_SEGMENTS } from '../src/road_data.js';
+import { STORY_CHAPTERS } from '../src/story.js';
 import {
   RoadGraph,
   resolvePointCollisions,
@@ -180,6 +181,21 @@ run('Scenario 10: Blocked-road reroute (dynamic alternate path)', () => {
   assert.ok(rerouted && rerouted.length > baseRoute.length, `expected longer reroute, got base=${baseRoute.length} new=${rerouted?.length}`);
   assert.equal(graph.validateRoute(rerouted, 0.55).valid, true);
   graph.clearBlockedEdges();
+});
+
+// Chapter progression depends on each reach objective being connected to the
+// previous one by the same road graph used by every traffic vehicle.
+run('Story progression: every consecutive chapter objective is road-reachable', () => {
+  for (let i = 1; i < STORY_CHAPTERS.length; i++) {
+    const from = STORY_CHAPTERS[i - 1].targetPos;
+    const to = STORY_CHAPTERS[i].targetPos;
+    const route = graph.findRoute(from, to);
+    assert.ok(route?.length >= 2, `chapter ${i + 1} has no route from chapter ${i}`);
+    const valid = graph.validateRoute(route, 0.55);
+    assert.equal(valid.valid, true, `chapter ${i + 1} route intersects an obstacle: ${JSON.stringify(valid.failures)}`);
+    const endpoint = route.at(-1);
+    assert.ok(Math.hypot(endpoint.x - to.x, endpoint.z - to.z) < 12, `chapter ${i + 1} target is not within completion radius of route endpoint`);
+  }
 });
 
 console.log(results.join('\n'));

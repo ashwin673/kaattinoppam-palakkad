@@ -138,8 +138,10 @@ function getSystemHour() {
 
 const existingSave = loadGameSave();
 const gfx = {
-  syncRealTime: true,
-  autoTime: false,
+  // A playable day/night cycle advances continuously during gameplay. The
+  // system clock remains available as an opt-in setting in the FX panel.
+  syncRealTime: false,
+  autoTime: true,
   weather: 'clear',
   quality: 'auto',
   bloom: true,
@@ -153,7 +155,7 @@ const gfx = {
 const state = {
   started: false,
   paused: false,
-  timeOfDay: getSystemHour(), // Automatically follows real local time of day!
+  timeOfDay: 9.5, // Start in bright morning; the accelerated cycle advances in play.
   hp: 100,
   nitro: 100,
   cash: 650,
@@ -259,7 +261,7 @@ const ui = new PalakkadUI({
       state.cash = existingSave.cash ?? 650;
       state.bank = existingSave.bank ?? 1250;
       state.hp = existingSave.hp ?? 100;
-      state.chapterIdx = Math.min(STORY_CHAPTERS.length, existingSave.chapterIdx ?? 0);
+      state.chapterIdx = Math.max(0, Math.min(STORY_CHAPTERS.length - 1, Number(existingSave.chapterIdx) || 0));
       state.choices = existingSave.choices || {};
       state.txCount = existingSave.txCount || 0;
       (existingSave.bonusCollected || []).forEach((id) => district.bonusCollected.add(id));
@@ -267,6 +269,10 @@ const ui = new PalakkadUI({
       weather.setMode(existingSave.weather || 'clear');
       gfx.weather = existingSave.weather || 'clear';
       if (existingSave.settings?.quality) applyQuality(existingSave.settings.quality);
+      if (typeof existingSave.settings?.autoTime === 'boolean') {
+        gfx.autoTime = existingSave.settings.autoTime;
+        gfx.syncRealTime = !gfx.autoTime;
+      }
       if (existingSave.pos) {
         playerMesh.position.set(existingSave.pos.x, 0.08, existingSave.pos.z);
         ensureOutsideColliders(playerMesh.position, 0.9);
@@ -292,7 +298,7 @@ const ui = new PalakkadUI({
       playerMesh.position.set(45.6, 0.08, 18);
       playerMesh.rotation.y = Math.PI;
       state.heading = Math.PI;
-      state.timeOfDay = getSystemHour();
+      state.timeOfDay = 9.5;
       document.getElementById('title-screen').classList.add('hidden');
       document.getElementById('hud').classList.add('hidden');
       const ch = STORY_CHAPTERS[state.chapterIdx];

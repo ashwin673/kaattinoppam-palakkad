@@ -74,6 +74,10 @@ export class IntroCutscene {
     this.shotTime = 0;
     this.lastSpokenIdx = -1;
     this.onDone = null;
+    this.voiceTrack = new Audio(`${import.meta.env.BASE_URL}audio/cutscene-ml.wav`);
+    this.voiceTrack.preload = 'auto';
+    this.voiceTrack.volume = 0.82;
+    this.voiceTrackFailed = false;
 
     this.root = document.getElementById('cutscene-overlay');
     this.blackEl = document.getElementById('cs-black');
@@ -94,6 +98,16 @@ export class IntroCutscene {
     this.lastSpokenIdx = -1;
     if (this.root) this.root.classList.remove('hidden');
     if (this.audio) this.audio.playMessagePing();
+    this.voiceTrack.currentTime = 0;
+    this.voiceTrackFailed = Boolean(this.audio?.muted);
+    if (!this.audio?.muted) {
+      this.voiceTrack.play().catch(() => {
+        if (!this.active) return;
+        this.voiceTrackFailed = true;
+        const shot = INTRO_SHOTS[this.shotIdx];
+        if ((shot?.ml || shot?.en) && this.audio) this.audio.speakDialogue({ ml: shot.ml, en: shot.en, speaker: shot.speaker });
+      });
+    }
     this.applyShotUI(INTRO_SHOTS[0]);
   }
 
@@ -109,7 +123,7 @@ export class IntroCutscene {
     if (this.enEl) this.enEl.textContent = shot.en || '';
     if (this.blackEl) this.blackEl.style.opacity = shot.fadeBlack > 0 ? '1' : '0';
 
-    if ((shot.ml || shot.en) && this.lastSpokenIdx !== this.shotIdx && this.audio) {
+    if ((shot.ml || shot.en) && this.lastSpokenIdx !== this.shotIdx && this.audio && this.voiceTrackFailed) {
       this.lastSpokenIdx = this.shotIdx;
       this.audio.speakDialogue({ ml: shot.ml, en: shot.en, speaker: shot.speaker });
     }
@@ -158,6 +172,8 @@ export class IntroCutscene {
   finish() {
     if (!this.active) return;
     this.active = false;
+    this.voiceTrack.pause();
+    this.voiceTrack.currentTime = 0;
     if ('speechSynthesis' in window) {
       try { window.speechSynthesis.cancel(); } catch (err) { console.warn(err); }
     }

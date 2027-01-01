@@ -34,7 +34,7 @@ export const HIGHWAY_SEGMENTS = [
   { ax: 165, az: 32, bx: 295, bz: -24, w: 24, label: 'NH-544 Kalmandapam', highway: true },
   { ax: 295, az: -24, bx: 465, bz: -72, w: 24, label: 'NH-544 Chandranagar', highway: true },
   { ax: 465, az: -72, bx: 695, bz: -108, w: 24, label: 'NH-544 Kanjikode', highway: true },
-  { ax: 695, az: -108, bx: 895, bz: -135, w: 24, label: 'NH-544 Walayar Gap', highway: true },
+  { ax: 695, az: -108, bx: 880, bz: -135, w: 24, label: 'NH-544 Walayar Gap', highway: true },
 
   // NH-544 South-West: South Town Road -> Alathur Bypass (clears Fort!)
   { ax: -40, az: 40, bx: -455, bz: 620, w: 22, label: 'NH-544 Alathur Rd', highway: true },
@@ -48,6 +48,10 @@ export const HIGHWAY_SEGMENTS = [
   // Malampuzha Dam Road (NE)
   { ax: 86, az: -185, bx: 350, bz: -545, w: 18, label: 'Malampuzha Dam Rd', highway: true },
   { ax: 40, az: -40, bx: 86, bz: -185, w: 17, label: 'Hospital–Workshop Rd' },
+  // Branch from town center to the public forecourt south of District Hospital.
+  // Keep its endpoint outside the hospital footprint, but inside the mission's
+  // 12m arrival radius so both players and routed traffic can reach the scene.
+  { ax: 40, az: -40, bx: 96, bz: -109, w: 14, label: 'District Hospital Access' },
 
   // Palakkad -> KSRTC -> Chittur -> Kollengode Palace (SE)
   { ax: 125, az: 145, bx: 470, bz: 420, w: 19, label: 'Palakkad–Chittur Rd', highway: true },
@@ -60,6 +64,6 @@ export const HIGHWAY_SEGMENTS = [
   // Long Scenic Cross-District Loop Highways
   { ax: -455, az: 620, bx: 420, bz: 815, w: 16, label: 'Alathur–Kollengode Link' },
   { ax: -455, az: 620, bx: -845, bz: 225, w: 16, label: 'Ottapalam–Alathur Link' },
-  { ax: 350, az: -545, bx: 895, bz: -135, w: 16, label: 'Malampuzha–Walayar Rd' },
+  { ax: 350, az: -545, bx: 880, bz: -135, w: 16, label: 'Malampuzha–Walayar Rd' },
   { ax: -690, az: -610, bx: 350, bz: -545, w: 16, label: 'Foothills Scenic Hwy' }
 ];
