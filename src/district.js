@@ -2,50 +2,9 @@ import * as THREE from 'three';
 import { createMalayalamSignTexture } from './textures.js';
 import { createReflectiveWaterMaterial } from './shaders.js';
 import { BONUS_CHECKPOINTS } from './story.js';
+import { HIGHWAY_SEGMENTS, ROUNDABOUT } from './road_data.js';
 
-// MASSIVE Google-Maps-inspired Palakkad Highway Network (~2,100 x 1,940 world units!)
-// Shared by BOTH 3D road geometry AND full-screen GPS map / minimap.
-export const HIGHWAY_SEGMENTS = [
-  // Town core ring (wider realistic arterial roads)
-  { ax: -140, az: -150, bx: 150, bz: -150, w: 18, label: 'Town Ring N' },
-  { ax: -140, az: 145, bx: 150, bz: 145, w: 18, label: 'Town Ring S' },
-  { ax: -140, az: -150, bx: -140, bz: 145, w: 17, label: 'Town Ring W' },
-  { ax: 150, az: -150, bx: 150, bz: 145, w: 18, label: 'Stadium Bypass', highway: true },
-
-  // NH-544 4-Lane Divided Highway East: Sultanpet -> Stadium -> Kalmandapam -> Chandranagar -> Kanjikode -> Walayar Border!
-  { ax: 40, az: 0, bx: 165, bz: 32, w: 22, label: 'Stadium Link', highway: true },
-  { ax: 165, az: 32, bx: 295, bz: -24, w: 24, label: 'NH-544 Kalmandapam', highway: true },
-  { ax: 295, az: -24, bx: 465, bz: -72, w: 24, label: 'NH-544 Chandranagar', highway: true },
-  { ax: 465, az: -72, bx: 695, bz: -108, w: 24, label: 'NH-544 Kanjikode', highway: true },
-  { ax: 695, az: -108, bx: 895, bz: -135, w: 24, label: 'NH-544 Walayar Gap', highway: true },
-
-  // NH-544 South-West: Palakkad Fort -> Alathur Bypass
-  { ax: 0, az: 40, bx: -455, bz: 620, w: 22, label: 'NH-544 Alathur Rd', highway: true },
-
-  // NH-966 North-West: Fort -> Victoria -> Kalpathy -> Olavakkode Railway -> Mannarkkad
-  { ax: 0, az: -40, bx: -12, bz: -135, w: 18, label: 'Victoria College Rd' },
-  { ax: -12, az: -135, bx: -55, bz: -265, w: 18, label: 'Kalpathy Heritage Rd' },
-  { ax: -55, az: -265, bx: -290, bz: -310, w: 20, label: 'Olavakkode Rd', highway: true },
-  { ax: -290, az: -310, bx: -690, bz: -610, w: 20, label: 'NH-966 Mannarkkad Rd', highway: true },
-
-  // Malampuzha Dam Road (NE)
-  { ax: 86, az: -185, bx: 350, bz: -560, w: 18, label: 'Malampuzha Dam Rd', highway: true },
-  { ax: 40, az: -40, bx: 86, bz: -185, w: 17, label: 'Hospital–Workshop Rd' },
-
-  // Palakkad -> KSRTC -> Chittur -> Kollengode Palace (SE)
-  { ax: 125, az: 145, bx: 470, bz: 420, w: 19, label: 'Palakkad–Chittur Rd', highway: true },
-  { ax: 470, az: 420, bx: 420, bz: 815, w: 17, label: 'Kollengode Paddy Rd' },
-
-  // Palakkad -> Residential Colony -> Ottapalam & Bharathapuzha River (W)
-  { ax: -40, az: 0, bx: -145, bz: 68, w: 16, label: 'Colony Lane' },
-  { ax: -145, az: 68, bx: -845, bz: 225, w: 20, label: 'Ottapalam Rd', highway: true },
-
-  // Long Scenic Cross-District Loop Highways
-  { ax: -455, az: 620, bx: 420, bz: 815, w: 16, label: 'Alathur–Kollengode Link' },
-  { ax: -455, az: 620, bx: -845, bz: 225, w: 16, label: 'Ottapalam–Alathur Link' },
-  { ax: 350, az: -560, bx: 895, bz: -135, w: 16, label: 'Malampuzha–Walayar Rd' },
-  { ax: -690, az: -610, bx: 350, bz: -560, w: 16, label: 'Foothills Scenic Hwy' }
-];
+export { HIGHWAY_SEGMENTS, ROUNDABOUT };
 
 export const RIVERS = [
   { name: 'ഭാരതപ്പുഴ', x: -875, z: 230, w: 68, len: 860, rotY: 0.22 },
@@ -97,8 +56,14 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   const bonusCollected = new Set();
   const chunks = [];
   const colliders = [];
-  const circleColliders = [{ x: 40, z: 0, r: 7.5 }]; // Solid Sultanpet Roundabout central island!
-  const addDistBox = (x, z, w, d) => colliders.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
+  const vehicleOnlyColliders = [];
+  const circleColliders = [
+    { x: ROUNDABOUT.x, z: ROUNDABOUT.z, r: ROUNDABOUT.islandRadius, label: 'Sultanpet Roundabout Island' },
+    { x: 350, z: -562, r: 6.85, label: 'Malampuzha Garden Fountain' }
+  ];
+  const addDistBox = (x, z, w, d, label = 'district_building') => colliders.push({ x, z, hw: w * 0.5, hd: d * 0.5, label });
+  const addDistCircle = (x, z, r, label = 'district_pillar') => circleColliders.push({ x, z, r, label });
+  const addVehicleOnlyBox = (x, z, w, d, label = 'district_restricted_zone') => vehicleOnlyColliders.push({ x, z, hw: w * 0.5, hd: d * 0.5, label });
 
   const registerChunk = (obj, cx, cz, viewDist = 520) => {
     chunks.push({ obj, cx, cz, viewDist });
@@ -142,15 +107,15 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     scene.add(mesh);
   });
 
-  // 3. Central Sultanpet Roundabout with monument island!
-  const rbOuter = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 0.12, 32), new THREE.MeshStandardMaterial({ color: 0x22262d, roughness: 0.7 }));
-  rbOuter.position.set(40, 0.04, 0);
-  const rbIsland = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 7.2, 0.42, 24), new THREE.MeshStandardMaterial({ color: 0x2d6a30, roughness: 0.9 }));
-  rbIsland.position.set(40, 0.21, 0);
-  const rbCurb = new THREE.Mesh(new THREE.TorusGeometry(7.0, 0.3, 8, 24), matWall);
-  rbCurb.rotation.x = Math.PI / 2; rbCurb.position.set(40, 0.32, 0);
+  // 3. Central Sultanpet Roundabout with monument island (exact match to ROUNDABOUT constants!)
+  const rbOuter = new THREE.Mesh(new THREE.CylinderGeometry(ROUNDABOUT.outerRadius, ROUNDABOUT.outerRadius, 0.12, 32), new THREE.MeshStandardMaterial({ color: 0x22262d, roughness: 0.7 }));
+  rbOuter.position.set(ROUNDABOUT.x, 0.04, ROUNDABOUT.z);
+  const rbIsland = new THREE.Mesh(new THREE.CylinderGeometry(ROUNDABOUT.islandRadius - 0.4, ROUNDABOUT.islandRadius, 0.42, 24), new THREE.MeshStandardMaterial({ color: 0x2d6a30, roughness: 0.9 }));
+  rbIsland.position.set(ROUNDABOUT.x, 0.21, ROUNDABOUT.z);
+  const rbCurb = new THREE.Mesh(new THREE.TorusGeometry(ROUNDABOUT.islandRadius - 0.15, 0.28, 8, 24), matWall);
+  rbCurb.rotation.x = Math.PI / 2; rbCurb.position.set(ROUNDABOUT.x, 0.32, ROUNDABOUT.z);
   const rbLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 4.2, 10), new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.85, roughness: 0.25 }));
-  rbLamp.position.set(40, 2.3, 0);
+  rbLamp.position.set(ROUNDABOUT.x, 2.3, ROUNDABOUT.z);
   scene.add(rbOuter, rbIsland, rbCurb, rbLamp);
 
   // 4. Rivers & Malampuzha Reservoir (HUGE reflective lake!)
@@ -237,6 +202,8 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
           cg.add(p);
         }
         cg.add(body, roof, porch);
+        addDistBox(bx, bz, 11.4, 16.4, `${en}_agraharam_house`);
+        addDistBox(bx - side * 6.5, bz, 2.6, 15.5, `${en}_thinnai_porch`);
       }
       // Iconic stepped Kalpathy Gopuram tower!
       const gopColors = [0xfde68a, 0xf59e0b, 0xd97706, 0xb45309, 0x92400e];
@@ -248,6 +215,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
         tier.position.set(cx, 1.4 + t * 2.75, cz - 46);
         cg.add(tier);
       }
+      addDistBox(cx, cz - 46, 13.0, 8.5, `${en}_gopuram`);
       const kalasam = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.6, 8), matGold);
       kalasam.position.set(cx, 15.8, cz - 46);
       cg.add(kalasam);
@@ -267,12 +235,15 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
       const clock = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.3, 14), matCream);
       clock.rotation.x = Math.PI / 2; clock.position.set(cx - 28, 16.5, cz - 24.3);
       cg.add(mainHall, mainRoof, colonnade, tower, spire, clock);
+      addDistBox(cx - 28, cz - 28, 38, 14, `${en}_main_hall`);
+      addDistBox(cx - 28, cz - 19.5, 38, 3.2, `${en}_colonnade`);
       for (let i = 0; i < 3; i++) {
         const wing = new THREE.Mesh(new THREE.BoxGeometry(16, 8.2, 12), i % 2 === 0 ? matBrick : matCream);
         wing.position.set(cx + 26, 4.1, cz - 28 + i * 24);
         const wRoof = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.6, 13.5), matTerracotta);
         wRoof.position.set(cx + 26, 8.5, cz - 28 + i * 24);
         cg.add(wing, wRoof);
+        addDistBox(cx + 26, cz - 28 + i * 24, 16, 12, `${en}_wing_${i}`);
       }
     } else if (style === 'railway') {
       // Olavakkode Railway Colony: Cream+maroon station building, corrugated platform canopy & water tower!
@@ -287,18 +258,21 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 4.2, 12), matCream);
       tank.position.set(cx + 38, 14.5, cz - 26);
       cg.add(station, band, canopy, towerLeg, tank);
+      addDistBox(cx, cz - 26, 44, 12, `${en}_station`);
+      addDistCircle(cx + 38, cz - 26, 2.4, `${en}_water_tower`);
       for (let i = 0; i < 4; i++) {
         const qtr = new THREE.Mesh(new THREE.BoxGeometry(15, 5.2, 9), i % 2 === 0 ? matCream : matPeach);
         qtr.position.set(cx - 32 + i * 22, 2.6, cz + 28);
         const qRoof = new THREE.Mesh(new THREE.BoxGeometry(16, 0.45, 10), matMetalRoof);
         qRoof.position.set(cx - 32 + i * 22, 5.4, cz + 28);
         cg.add(qtr, qRoof);
+        addDistBox(cx - 32 + i * 22, cz + 28, 15, 9, `${en}_quarters_${i}`);
       }
     } else if (style === 'commercial') {
       // Kalmandapam & Chandranagar: Modern multi-storey flat-roof concrete blocks w/ glass strips & Sintex tanks!
       for (let i = 0; i < count; i++) {
         const ang = (i / count) * Math.PI * 2 + 0.35;
-        const dist = 30 + (i % 2) * 16;
+        const dist = 34 + (i % 2) * 16;
         const h = 9.5 + (i % 3) * 4.5;
         const w = 13 + (i % 2) * 4;
         const bx = cx + Math.cos(ang) * dist, bz = cz + Math.sin(ang) * dist;
@@ -314,6 +288,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
         const wt = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 1.8, 10), i % 2 === 0 ? matTankBlue : matSteel);
         wt.position.set(bx + w * 0.25, h + 1.6, bz);
         cg.add(body, glass, rim, wt);
+        addDistBox(bx, bz, w, 11, `${en}_commercial_${i}`);
       }
     } else if (style === 'palace') {
       // Kollengode Palace & Paddy Plains: Grand ivory-gold Nalukettu estates w/ sweeping tiered roofs & finials!
@@ -328,6 +303,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
       const finial = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 10), matGold);
       finial.position.set(cx, 19.4, cz - 38);
       cg.add(pal, palRoof1, palTop, palRoof2, finial);
+      addDistBox(cx, cz - 38, 36, 22, `${en}_palace_main`);
       for (let i = 0; i < 4; i++) {
         const bx = cx + (i < 2 ? -32 : 32);
         const bz = cz + (i % 2 === 0 ? -12 : 24);
@@ -336,12 +312,13 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
         const r = new THREE.Mesh(new THREE.ConeGeometry(11.5, 4.2, 4), matTerracotta);
         r.rotation.y = Math.PI / 4; r.position.set(bx, 7.4, bz);
         cg.add(h, r);
+        addDistBox(bx, bz, 14, 12, `${en}_palace_annex_${i}`);
       }
     } else if (style === 'tharavad') {
       // Ottapalam & Chittur: Classic Malabar tharavad mansions w/ high laterite plinths & deep overhanging gables!
       for (let i = 0; i < count; i++) {
         const ang = (i / count) * Math.PI * 2 + 0.5;
-        const dist = 34 + (i % 2) * 18;
+        const dist = 36 + (i % 2) * 18;
         const bx = cx + Math.cos(ang) * dist, bz = cz + Math.sin(ang) * dist;
         const plinth = new THREE.Mesh(new THREE.BoxGeometry(15.5, 1.4, 13), matBrick);
         plinth.position.set(bx, 0.7, bz);
@@ -352,26 +329,29 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
         const trim = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.45, 12), matDarkWood);
         trim.position.set(bx, 7.6, bz);
         cg.add(plinth, body, roof, trim);
+        addDistBox(bx, bz, 15.5, 13, `${en}_tharavad_${i}`);
       }
     } else if (style === 'highway') {
-      // Walayar & Alathur NH-544: Roadside dhabas, corrugated steel sheds & tall highway signage pylons!
+      // Walayar & Alathur NH-544: Roadside dhabas & steel sheds flanking highway shoulders!
       for (let i = 0; i < count; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        const bx = cx + side * (26 + (i % 3) * 8);
-        const bz = cz - 30 + Math.floor(i / 2) * 28;
+        const row = Math.floor(i / 2);
+        const bx = cx - 28 + row * 28;
+        const bz = cz + side * 34;
         const shed = new THREE.Mesh(new THREE.BoxGeometry(18, 6.2 + (i % 2) * 2.5, 14), i % 2 === 0 ? matWall : matSlateBlue);
         shed.position.set(bx, (6.2 + (i % 2) * 2.5) * 0.5, bz);
         const sRoof = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.55, 15.5), matMetalRoof);
         sRoof.position.set(bx, 6.45 + (i % 2) * 2.5, bz);
         const awning = new THREE.Mesh(new THREE.BoxGeometry(18, 0.35, 3.8), i % 2 === 0 ? matHazard : matBillboard);
-        awning.position.set(bx, 3.4, bz + 8.5);
+        awning.position.set(bx, 3.4, bz - side * 8.5);
         cg.add(shed, sRoof, awning);
+        addDistBox(bx, bz, 18, 14, `${en}_highway_shed_${i}`);
       }
     } else if (style === 'hillside') {
       // Mannarkkad Foothills: Elevated stone-base hill houses w/ dark green metal roofs & timber decks!
       for (let i = 0; i < count; i++) {
         const ang = (i / count) * Math.PI * 2 + 0.25;
-        const dist = 32 + (i % 2) * 18;
+        const dist = 34 + (i % 2) * 18;
         const bx = cx + Math.cos(ang) * dist, bz = cz + Math.sin(ang) * dist;
         const stone = new THREE.Mesh(new THREE.BoxGeometry(14, 1.8, 12), matGranite);
         stone.position.set(bx, 0.9, bz);
@@ -380,12 +360,13 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
         const roof = new THREE.Mesh(new THREE.ConeGeometry(10.5, 4.0, 4), i % 2 === 0 ? matGreenRoof : matMetalRoof);
         roof.rotation.y = Math.PI / 4; roof.position.set(bx, 9.2, bz);
         cg.add(stone, body, roof);
+        addDistBox(bx, bz, 14, 12, `${en}_hillside_${i}`);
       }
     } else {
       // Residential Colony ('villa'): Varied modern pastel Kerala villas w/ alternating roofs, compound walls & Sintex tanks!
       for (let i = 0; i < count; i++) {
         const ang = (i / count) * Math.PI * 2 + 0.4;
-        const dist = 32 + (i % 2) * 18;
+        const dist = 34 + (i % 2) * 18;
         const h = 5.4 + (i % 3) * 2.2;
         const bx = cx + Math.cos(ang) * dist, bz = cz + Math.sin(ang) * dist;
         const body = new THREE.Mesh(new THREE.BoxGeometry(11.5, h, 9.8), villaWalls[i % villaWalls.length]);
@@ -405,6 +386,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
         const cw = new THREE.Mesh(new THREE.BoxGeometry(16, 1.35, 14), matWall);
         cw.position.set(bx, 0.67, bz);
         cg.add(body, cw);
+        addDistBox(bx, bz, 16, 14, `${en}_villa_compound_${i}`);
       }
     }
     scene.add(cg);
@@ -420,6 +402,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     [[-7, -4], [7, -4], [-7, 4], [7, 4]].forEach(([px, pz]) => {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 5.8, 8), matPlaster);
       col.position.set(px, 2.9, pz); g.add(col);
+      addDistCircle(x + px, z + pz, 0.42, 'petrol_pump_column');
     });
     const sign = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.35, 0.25), new THREE.MeshBasicMaterial({
       map: createMalayalamSignTexture('പെട്രോൾ പമ്പ്', 'PETROL • DIESEL • UPI', { bg: '#0b2f7a', text: '#fff', sub: '#fde047', lightBox: false })
@@ -441,6 +424,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     sign.position.set(0, 6.1, 5.6);
     g.add(body, stripe, sign);
     scene.add(g); registerChunk(g, x, z, 480);
+    addDistBox(x, z, 16, 11, 'police_station');
   };
 
   const addShoppingComplex = (x, z) => {
@@ -457,6 +441,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     sign.position.set(0, 14.8, 8.2);
     g.add(frame, glass, lot, sign);
     scene.add(g); registerChunk(g, x, z, 520);
+    addDistBox(x, z, 28, 16, 'shopping_complex');
   };
 
   const addIndustrialZone = (x, z) => {
@@ -467,6 +452,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(35, 0.6, 23), new THREE.MeshStandardMaterial({ color: 0x1e3a5f }));
       roof.position.set(ox, 10.2, -18);
       g.add(wh, roof);
+      addDistBox(x + ox, z - 18, 34, 22, `kanjikode_warehouse_${idx}`);
     });
     g.add(makeArch(0, 0, Math.PI / 2, 'കഞ്ചിക്കോട് വ്യവസായ മേഖല', 'KANJIKODE INDUSTRIAL AREA', '#334155'));
     scene.add(g); registerChunk(g, x, z, 600);
@@ -478,6 +464,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.1, 0.4), matHazard);
       bar.position.set(i * 4.5, 0.55, 8);
       g.add(bar);
+      addDistBox(x + i * 4.5, z + 8, 3.2, 0.5, 'construction_barrier');
     }
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(3.4, 12, 3.4), matWall);
     pillar.position.set(0, 6, -4);
@@ -485,6 +472,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     beam.position.set(0, 12.2, -4);
     g.add(pillar, beam);
     scene.add(g); registerChunk(g, x, z, 460);
+    addDistBox(x, z - 4, 3.4, 3.4, 'flyover_pillar');
   };
 
   const addHospital = (x, z) => {
@@ -501,6 +489,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     board.position.set(0, 5.2, 7.1);
     g.add(body, crossH, crossV, board);
     scene.add(g); registerChunk(g, x, z, 480);
+    addDistBox(x, z, 22, 14, 'district_hospital');
   };
 
   const addATM = (x, z) => {
@@ -512,6 +501,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     }));
     screen.position.set(0, 2.55, 1.32);
     g.add(kiosk, screen); scene.add(g);
+    addDistBox(x, z, 2.8, 2.6, 'atm_kiosk');
   };
 
   const addSafehouse = (x, z) => {
@@ -520,14 +510,20 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     house.position.y = 2.8;
     const roof = new THREE.Mesh(new THREE.ConeGeometry(10.2, 3.5, 4), matTerracotta);
     roof.rotation.y = Math.PI / 4; roof.position.y = 7.3;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(20, 1.4, 0.6), matWall);
-    wall.position.set(0, 0.7, 9);
+    // Realistic split compound wall with open central gate (4.8m wide!)
+    const wallL = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.4, 0.65), matWall);
+    wallL.position.set(-6.2, 0.7, 9);
+    const wallR = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.4, 0.65), matWall);
+    wallR.position.set(6.2, 0.7, 9);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.5), new THREE.MeshBasicMaterial({
       map: createMalayalamSignTexture('സേഫ്ഹൗസ് • വീട്', 'SAVE & OUTFITS', { bg: '#14532d', text: '#fef08a', sub: '#d1fae5', lightBox: false })
     }));
     sign.position.set(0, 4.4, 5.6);
-    g.add(house, roof, wall, sign);
+    g.add(house, roof, wallL, wallR, sign);
     scene.add(g); registerChunk(g, x, z, 460);
+    addDistBox(x, z, 14, 11, 'safehouse_villa');
+    addDistBox(x - 6.2, z + 9, 7.6, 0.65, 'safehouse_compound_wall_l');
+    addDistBox(x + 6.2, z + 9, 7.6, 0.65, 'safehouse_compound_wall_r');
   };
 
   // Build ALL 24 Real Palakkad Hubs & Landmarks!
@@ -582,13 +578,9 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
   scene.add(garden);
   registerChunk(garden, 350, -562, 620);
 
-  // Solid colliders for major landmarks (offset behind interaction fronts so doors stay reachable!)
-  addDistBox(-62, -31, 16, 8);   // Police Station building
-  addDistBox(108, -72, 26, 12);  // Shopping Complex building
-  addDistBox(96, -125, 22, 10);  // District Hospital building
-  addDistBox(-135, 32, 14, 8);   // Safehouse Villa
-  addDistBox(350, -592, 520, 14); // Malampuzha concrete dam wall
-  addDistBox(350, -562, 12.2, 12.2); // Malampuzha garden fountain center
+  // Solid dam wall + reservoir vehicle restriction
+  addDistBox(350, -590, 520, 14, 'malampuzha_dam_wall');
+  addVehicleOnlyBox(350, -685, 540, 210, 'malampuzha_reservoir');
 
   // Olavakkode Railway Tracks + Express Train Coaches!
   const trackBed = new THREE.Mesh(new THREE.BoxGeometry(360, 0.28, 7.2), matGranite);
@@ -601,6 +593,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     );
     coach.position.set(-340 + c * 19.8, 2.25, -355);
     scene.add(coach);
+    addDistBox(-340 + c * 19.8, -355, 18, 3.5, `train_coach_${c}`);
   }
 
   // 5. Giant Instanced Coconut Groves spanning the entire 2,100 x 1,940 Palakkad Valley!
@@ -669,6 +662,7 @@ export function buildExtendedPalakkadDistrict(scene, pbr) {
     bonusCollected,
     colliders,
     circleColliders,
+    vehicleOnlyColliders,
     roadMats,
     update,
     waterMats

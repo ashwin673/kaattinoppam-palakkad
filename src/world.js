@@ -5,6 +5,9 @@ import {
   createAwningTexture
 } from './textures.js';
 import { createReflectiveWaterMaterial, createVolumetricShaftMaterial } from './shaders.js';
+import { ROAD_COORDS, ROAD_WIDTH, FORT_BOUNDS } from './road_data.js';
+
+export { ROAD_COORDS, ROAD_WIDTH, FORT_BOUNDS };
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -16,12 +19,11 @@ function mulberry32(seed) {
   };
 }
 
-export const ROAD_COORDS = [-120, -40, 40, 120];
-export const ROAD_WIDTH = 14;
-
 export function buildPalakkadWorld(scene, pbr) {
   const rand = mulberry32(2026);
   const colliders = [];
+  const circleColliders = [];
+  const vehicleOnlyColliders = [];
   const waterMaterials = [];
   const volumetricMaterials = [];
   const poolMaterials = [];
@@ -29,8 +31,14 @@ export function buildPalakkadWorld(scene, pbr) {
   const instancedGroups = [];
   let totalInstances = 0;
 
-  const addBoxCollider = (x, z, w, d) => {
-    colliders.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
+  const addBoxCollider = (x, z, w, d, label = 'world_building') => {
+    colliders.push({ x, z, hw: w * 0.5, hd: d * 0.5, label });
+  };
+  const addCircleCollider = (x, z, r, label = 'world_pillar') => {
+    circleColliders.push({ x, z, r, label });
+  };
+  const addVehicleOnlyBox = (x, z, w, d, label = 'restricted_vehicle_zone') => {
+    vehicleOnlyColliders.push({ x, z, hw: w * 0.5, hd: d * 0.5, label });
   };
 
   // Shared PBR Materials
@@ -397,7 +405,7 @@ export function buildPalakkadWorld(scene, pbr) {
 
     scene.add(g);
     const rot = Math.abs(Math.sin(rotY)) > 0.7;
-    addBoxCollider(x, z, rot ? d : w, rot ? w : d);
+    addBoxCollider(x, z, rot ? d : w, rot ? w : d, signs[0]?.en || 'kerala_building');
   };
 
   // Helper: Sleek Green Kerala Curved-Arm Streetlamp + Ground Light Pool + Soft Volumetric Cone!
@@ -638,6 +646,7 @@ export function buildPalakkadWorld(scene, pbr) {
   );
   standee.position.set(49.2, 1.15, 9.6);
   scene.add(standee);
+  addBoxCollider(49.2, 9.6, 0.36, 1.1, 'palpay_standee');
 
   // Additional vibrant Kerala shops lining EAST side of x = 40 going North!
   buildGabledKeralaHouse(56.5, -12, 12.5, 10.5, 6.9, {
@@ -719,6 +728,7 @@ export function buildPalakkadWorld(scene, pbr) {
   buildShadeTree(60.0, 18, 0.95);
   // Hero Thattukada pushcart on sidewalk beside Chayakkada!
   addThattukadaCart(49.0, 4.2);
+  addBoxCollider(49.0, 4.2, 2.2, 1.2, 'thattukada_cart');
 
   // Authentic Kerala Bus Shelter with bench & glowing route sign on Sultanpet West side!
   const shelter = new THREE.Group();
@@ -740,6 +750,9 @@ export function buildPalakkadWorld(scene, pbr) {
   shSign.rotation.y = Math.PI / 2;
   shelter.add(shRoof, shBack, shBench, shLegL, shLegR, shSign);
   scene.add(shelter);
+  addBoxCollider(29.7, 8.2, 0.36, 5.2, 'bus_shelter_wall');
+  addCircleCollider(31.8, 5.85, 0.18, 'bus_shelter_leg');
+  addCircleCollider(31.8, 10.55, 0.18, 'bus_shelter_leg');
 
   // Distant Hero Blinking Airplane Beacon gliding quietly across twilight sky!
   const planeGroup = new THREE.Group();
@@ -770,31 +783,58 @@ export function buildPalakkadWorld(scene, pbr) {
   fortIsland.receiveShadow = true;
   scene.add(fortIsland);
 
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(14, 0.36, 9), matSidewalk);
-  bridge.position.set(27, 0.36, 0);
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.36, 9), matSidewalk);
+  bridge.position.set(25.5, 0.36, 0);
   bridge.receiveShadow = true;
   scene.add(bridge);
   [-4.1, 4.1].forEach((bz) => {
-    const bp = new THREE.Mesh(new THREE.BoxGeometry(14, 0.9, 0.6), matLaterite);
-    bp.position.set(27, 0.85, bz);
+    const bp = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.9, 0.6), matLaterite);
+    bp.position.set(25.5, 0.85, bz);
     bp.castShadow = true;
     scene.add(bp);
+    addBoxCollider(25.5, bz, 11.0, 0.65, 'fort_bridge_parapet');
   });
+
+  // Visible Heritage Stone Bollards at East Bridge Entrance (x=30.0) — pedestrians walk easily between gaps, vehicles blocked!
+  const bollardMat = new THREE.MeshStandardMaterial({ color: 0xb8b0a2, roughness: 0.78, metalness: 0.08 });
+  const bollardCapMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.2 });
+  [-2.6, 0, 2.6].forEach((bz) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 1.05, 10), bollardMat);
+    post.position.set(FORT_BOUNDS.bridgeEntryX, 0.92, bz);
+    post.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.14, 10), bollardCapMat);
+    cap.position.set(FORT_BOUNDS.bridgeEntryX, 1.46, bz);
+    scene.add(post, cap);
+  });
+  // Pedestrian-only heritage sign beside Fort bridge entrance
+  addSign(FORT_BOUNDS.bridgeEntryX + 0.1, 2.25, -4.65, Math.PI / 2, 2.6, 0.9, 'കാൽനട മാത്രം', 'NO VEHICLES • WALK IN', {
+    bg: '#7f1d1d', border: '#fef08a', text: '#fef08a', sub: '#ffffff', lightBox: false
+  });
+  // Vehicle-only Fort restricted zone (East bridge bollard line + open moat strips + inner courtyard safety box)
+  // Pedestrians are NOT affected by vehicleOnlyColliders so foot exploration across East bridge & courtyard stays open!
+  addVehicleOnlyBox(FORT_BOUNDS.bridgeEntryX, 0, 1.1, FORT_BOUNDS.bridgeHalfW * 2, 'fort_bollard_gate');
+  addVehicleOnlyBox(0, -(FORT_BOUNDS.islandHalf + FORT_BOUNDS.moatHalf) * 0.5, FORT_BOUNDS.moatHalf * 2, FORT_BOUNDS.moatHalf - FORT_BOUNDS.islandHalf, 'fort_moat_n');
+  addVehicleOnlyBox(0, (FORT_BOUNDS.islandHalf + FORT_BOUNDS.moatHalf) * 0.5, FORT_BOUNDS.moatHalf * 2, FORT_BOUNDS.moatHalf - FORT_BOUNDS.islandHalf, 'fort_moat_s');
+  addVehicleOnlyBox(-(FORT_BOUNDS.islandHalf + FORT_BOUNDS.moatHalf) * 0.5, 0, FORT_BOUNDS.moatHalf - FORT_BOUNDS.islandHalf, FORT_BOUNDS.moatHalf * 2, 'fort_moat_w');
+  // East moat flanking the bridge (kept clear of bridge z = -4.2..+4.2)
+  addVehicleOnlyBox((FORT_BOUNDS.islandHalf + FORT_BOUNDS.moatHalf) * 0.5, -16.85, FORT_BOUNDS.moatHalf - FORT_BOUNDS.islandHalf, 25.3, 'fort_moat_en');
+  addVehicleOnlyBox((FORT_BOUNDS.islandHalf + FORT_BOUNDS.moatHalf) * 0.5, 16.85, FORT_BOUNDS.moatHalf - FORT_BOUNDS.islandHalf, 25.3, 'fort_moat_es');
+  addVehicleOnlyBox(0, 0, FORT_BOUNDS.interiorHalf * 2, FORT_BOUNDS.interiorHalf * 2, 'fort_interior_vehicle_ban');
 
   const wallH = 6.8;
   [
-    { x: 0, z: -20.5, w: 41, d: 3.2 },
-    { x: 0, z: 20.5, w: 41, d: 3.2 },
-    { x: -20.5, z: 0, w: 3.2, d: 41 },
-    { x: 20.5, z: -12.5, w: 3.2, d: 16 },
-    { x: 20.5, z: 12.5, w: 3.2, d: 16 }
+    { x: 0, z: -20.5, w: 41, d: 3.2, label: 'fort_wall_n' },
+    { x: 0, z: 20.5, w: 41, d: 3.2, label: 'fort_wall_s' },
+    { x: -20.5, z: 0, w: 3.2, d: 41, label: 'fort_wall_w' },
+    { x: 20.5, z: -12.5, w: 3.2, d: 16, label: 'fort_wall_en' },
+    { x: 20.5, z: 12.5, w: 3.2, d: 16, label: 'fort_wall_es' }
   ].forEach((s) => {
     const wm = new THREE.Mesh(new THREE.BoxGeometry(s.w, wallH, s.d), matLaterite);
     wm.position.set(s.x, wallH * 0.5 + 0.4, s.z);
     wm.castShadow = true;
     wm.receiveShadow = true;
     scene.add(wm);
-    addBoxCollider(s.x, s.z, s.w, s.d);
+    addBoxCollider(s.x, s.z, s.w, s.d, s.label);
   });
   const gateTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.2, 10), matLaterite);
   gateTop.position.set(20.5, 6.2, 0);
@@ -811,6 +851,7 @@ export function buildPalakkadWorld(scene, pbr) {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(4.65, 4.4, 0.7, 16), matSidewalk);
     cap.position.set(bx, wallH + 2.0, bz);
     scene.add(cap);
+    addCircleCollider(bx, bz, 4.9, 'fort_bastion');
     addLampPillar(bx * 0.78, bz * 0.78, 1.0);
   });
 
@@ -828,12 +869,13 @@ export function buildPalakkadWorld(scene, pbr) {
   const fPavRoof = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.8, 4), matTerracotta);
   fPavRoof.rotation.y = Math.PI / 4; fPavRoof.position.set(-8.5, 6.7, -8.5);
   scene.add(fPavPlinth, fPavBody, fPavRoof);
-  addBoxCollider(-8.5, -8.5, 10.0, 7.4);
+  addBoxCollider(-8.5, -8.5, 10.0, 7.4, 'fort_museum_pavilion');
   // Shaded courtyard benches & inner palms
   [[-6, 10], [6, 10], [10, -8]].forEach(([bx, bz]) => {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.52, 0.82), matBark);
     bench.position.set(bx, 0.9, bz); bench.castShadow = true;
     scene.add(bench);
+    addBoxCollider(bx, bz, 2.6, 0.82, 'fort_bench');
   });
   buildDetailedPalm(10.5, 10.5, 0.95, 2.4);
   buildDetailedPalm(-12.5, 11.5, 1.0, -0.5);
@@ -856,6 +898,7 @@ export function buildPalakkadWorld(scene, pbr) {
     col.position.set(px, 3.4, pz);
     col.castShadow = true;
     scene.add(col);
+    addCircleCollider(px, pz, 0.5, 'ksrtc_depot_pillar');
   });
   addSign(125, 8.2, 121.0, 0, 14.5, 2.4, 'കെ.എസ്.ആർ.ടി.സി പാലക്കാട്', 'KSRTC BUS STAND', {
     bg: '#450a0a', border: '#facc15', text: '#fef08a', sub: '#fef3c7', lightBox: false, emissiveColor: '#f59e0b', emissiveIntensity: 0.85
@@ -1179,6 +1222,8 @@ export function buildPalakkadWorld(scene, pbr) {
 
   return {
     colliders,
+    circleColliders,
+    vehicleOnlyColliders,
     totalInstances,
     beaconGroup,
     update,

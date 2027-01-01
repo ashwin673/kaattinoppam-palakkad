@@ -592,7 +592,7 @@ export function spawnWorldEntities(scene) {
     { type: 'truck', x: 440, z: -64, rotY: Math.PI / 2 },
     { type: 'truck', x: 760, z: -115, rotY: -Math.PI / 2 },
     { type: 'police', x: -58, z: -16, rotY: Math.PI / 2 },
-    { type: 'ambassador', x: -72, z: -255, rotY: -Math.PI / 2, color: 0x7f1d1d },
+    { type: 'ambassador', x: -55, z: -248, rotY: Math.PI, color: 0x7f1d1d },
     { type: 'auto', x: -120, z: 58, rotY: 0 },
     { type: 'ambassador', x: 90, z: -175, rotY: Math.PI / 2, color: 0x1e3a5f }
   ].forEach((p) => {
@@ -629,55 +629,54 @@ export function spawnWorldEntities(scene) {
     v.mesh.add(drv);
   };
 
-  [
-    { type: 'auto', axis: 'z', laneCoord: -36.8, z: -60, dir: 1 },
-    { type: 'bus', axis: 'z', laneCoord: 36.8, z: 90, dir: -1 },
-    { type: 'ambassador', axis: 'x', laneCoord: -36.8, x: -20, dir: 1, color: 0x14532d },
-    { type: 'auto', axis: 'x', laneCoord: 36.8, x: 40, dir: -1 },
-    { type: 'ambassador', axis: 'z', laneCoord: -116.8, z: 40, dir: 1, color: 0xfef3c7 },
-    { type: 'auto', axis: 'x', laneCoord: -116.8, x: -10, dir: 1 },
-    { type: 'bus', axis: 'x', laneCoord: 0, x: 210, dir: -1 },
-    { type: 'truck', axis: 'x', laneCoord: -55, x: 310, dir: -1 }
-  ].forEach((ts) => {
+  // All AI traffic spawns on VERIFIED RoadGraph segments (zero spawns on z=0 inside Fort or inside buildings!)
+  const aiTrafficSpawns = [
+    { type: 'auto', x: -40, z: -80, rotY: 0 },           // Fort Perimeter W
+    { type: 'bus', x: 40, z: 85, rotY: Math.PI },        // Sultanpet Ave S (outside Fort)
+    { type: 'ambassador', x: -10, z: -40, rotY: Math.PI / 2, color: 0x14532d }, // Fort Perimeter N
+    { type: 'auto', x: 10, z: 40, rotY: -Math.PI / 2 },  // Fort Perimeter S
+    { type: 'ambassador', x: -120, z: 20, rotY: 0, color: 0xfef3c7 }, // Town Grid W
+    { type: 'auto', x: -20, z: -120, rotY: Math.PI / 2 }, // Town Grid N
+    { type: 'bus', x: 230, z: 4, rotY: -Math.PI / 2 },   // NH-544 Kalmandapam highway
+    { type: 'truck', x: 580, z: -90, rotY: -Math.PI / 2 }, // NH-544 Kanjikode highway
+    { type: 'auto', x: 40, z: -85, rotY: Math.PI },      // Sultanpet Ave N
+    { type: 'scooter', x: 40, z: -22, rotY: 0, color: 0x0f766e }, // Sultanpet Ave N (outside roundabout)
+    { type: 'bullet', x: -60, z: -150, rotY: Math.PI / 2, color: 0x166534 }, // Town Ring N
+    { type: 'ambassador', x: 20, z: 145, rotY: -Math.PI / 2, color: 0x7f1d1d }, // Town Ring S
+    { type: 'auto', x: -120, z: -80, rotY: Math.PI },    // Town Grid W
+    { type: 'bus', x: 380, z: -48, rotY: Math.PI / 2 }   // NH-544 Chandranagar highway
+  ];
+  aiTrafficSpawns.forEach((ts) => {
     const v = createVehicle(ts.type, { ...ts, isAI: true });
     addSeatedDriver(v, ts.type === 'bus' ? 0x1d4ed8 : ts.type === 'truck' ? 0xea580c : ts.type === 'auto' ? 0x7b6a4e : 0xfaf7f0);
-    if (ts.axis === 'z') {
-      v.mesh.position.set(ts.laneCoord, 0, ts.z);
-      v.mesh.rotation.y = ts.dir > 0 ? 0 : Math.PI;
-    } else {
-      v.mesh.position.set(ts.x, 0, ts.laneCoord);
-      v.mesh.rotation.y = ts.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    }
+    v.mesh.position.set(ts.x, 0, ts.z);
+    v.mesh.rotation.y = ts.rotY;
+    v.route = [];
+    v.routeIdx = 0;
+    v.curNodeId = null;
+    v.prevNodeId = null;
+    v.yieldTimer = 0;
+    v.repathTimer = 0;
     scene.add(v.mesh);
     vehicles.push(v);
   });
 
   const policeUnits = [];
-  [[-40, -120], [120, 40], [280, -35], [-245, 300]].forEach(([px, pz]) => {
+  [[-40, -120], [120, 40], [295, -24], [-140, 145]].forEach(([px, pz]) => {
     const pv = createVehicle('police', { isAI: true });
     addSeatedDriver(pv, 0x8f7e5b);
     pv.mesh.position.set(px, 0, pz);
     pv.homeX = px; pv.homeZ = pz;
+    pv.route = [];
+    pv.routeIdx = 0;
+    pv.curNodeId = null;
+    pv.prevNodeId = null;
+    pv.yieldTimer = 0;
+    pv.repathTimer = 0;
+    pv.aiState = 'patrol';
     scene.add(pv.mesh);
     vehicles.push(pv);
     policeUnits.push(pv);
-  });
-
-  // Extra ambient city traffic across Sultanpet, NH-544 & Victoria Road
-  [
-    { type: 'auto', axis: 'z', laneCoord: 43.2, z: -85, dir: -1 },
-    { type: 'scooter', axis: 'z', laneCoord: 36.2, z: -22, dir: 1, color: 0x0f766e },
-    { type: 'bullet', axis: 'x', laneCoord: -146.5, x: -45, dir: 1, color: 0x166534 },
-    { type: 'ambassador', axis: 'x', laneCoord: 148.5, x: 45, dir: -1, color: 0x7f1d1d },
-    { type: 'auto', axis: 'x', laneCoord: 0, x: -90, dir: 1 },
-    { type: 'bus', axis: 'x', laneCoord: -24, x: 350, dir: 1 }
-  ].forEach((ts) => {
-    const v = createVehicle(ts.type, { ...ts, isAI: true });
-    addSeatedDriver(v, ts.type === 'bus' ? 0x1d4ed8 : ts.type === 'auto' ? 0x7b6a4e : 0xfaf7f0);
-    if (ts.axis === 'z') { v.mesh.position.set(ts.laneCoord, 0, ts.z); v.mesh.rotation.y = ts.dir > 0 ? 0 : Math.PI; }
-    else { v.mesh.position.set(ts.x, 0, ts.laneCoord); v.mesh.rotation.y = ts.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
-    scene.add(v.mesh);
-    vehicles.push(v);
   });
 
   const npcs = [];
